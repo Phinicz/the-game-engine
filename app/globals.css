@@ -135,9 +135,10 @@ input, select, textarea { font: inherit; }
 }
 .easel .paper {
   position: absolute; left: 4%; top: 8.9%; width: 92%; height: 52%;
-  overflow: hidden; color: #23324a; padding: 3px 4px; line-height: 1.5;
-  display: flex; flex-direction: column; gap: 1px;
+  overflow-y: auto; overflow-x: hidden; color: #23324a; padding: 3px 4px; line-height: 1.5;
+  display: flex; flex-direction: column; gap: 1px; scrollbar-width: none;
 }
+.easel .paper::-webkit-scrollbar { display: none; }
 /* the tasks ARE the board; zoom the room in to read them */
 .easel .paper .l {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 3px;
@@ -526,7 +527,9 @@ input, select, textarea { font: inherit; }
 .menu {
   position: absolute; right: 0; top: 24px; bottom: 152px; width: 128px;
   background: var(--navy); padding: 5px; display: flex; flex-direction: column; gap: 4px;
+  overflow-y: auto; scrollbar-width: thin;
 }
+.mbtn { flex: none; }
 .mbtn {
   background: var(--cream); border: 2px solid var(--black);
   box-shadow: inset -2px -2px 0 var(--cream-d), inset 2px 2px 0 #fff;
@@ -541,7 +544,9 @@ input, select, textarea { font: inherit; }
 .mbtn.stop:hover { background: #ef6a5b; }
 .mbtn.go:hover { background: #ffdc6a; }
 
-.gauge { background: var(--navy-d); border: 2px solid var(--black); padding: 4px; margin-top: auto; color: #fff; }
+/* the gauge yields before the buttons do, and never spills past the column */
+/* the column scrolls rather than guillotining the gauge */
+.gauge { background: var(--navy-d); border: 2px solid var(--black); padding: 4px; margin-top: auto; color: #fff; flex: none; }
 .gauge .row { display: flex; justify-content: space-between; }
 .gtitle {
   color: var(--gold); margin-bottom: 4px; line-height: 1.5;
@@ -614,6 +619,25 @@ input, select, textarea { font: inherit; }
 .panel.wide { width: min(470px, 92vw); max-height: min(320px, 82vh); }
 .panel .head { background: var(--navy); color: #fff; padding: 4px; margin: -2px -2px 4px; }
 .panel .body { padding: 2px 2px 4px; overflow: auto; line-height: 1.6; }
+/* popups: a readable sheet, not a wall of one-size text */
+.panel .hd2 {
+  color: var(--navy); border-bottom: 2px solid var(--cream-d);
+  margin: 8px 0 4px; padding-bottom: 2px;
+}
+.kv { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+.kv b { color: var(--navy); }
+.kv.big { font-size: 16px; align-items: baseline; padding: 2px 0 4px; }
+.buy { display: flex; gap: 4px; margin-bottom: 2px; }
+.pack {
+  flex: 1; background: var(--cream-d); border: 2px solid var(--black);
+  padding: 5px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  cursor: pointer; line-height: 1.3;
+}
+.pack:hover { background: var(--gold); }
+.pack b { color: var(--navy); }
+.pack span { color: #6b6357; }
+.pack i { font-style: normal; color: #2b7a3d; }
+.opt.dir { color: var(--navy); }
 .panel .foot { padding-top: 6px; display: flex; gap: 6px; justify-content: flex-end; }
 
 .opt { display: block; width: 100%; text-align: left; padding: 3px 2px; line-height: 1.2; }

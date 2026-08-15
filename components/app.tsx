@@ -361,36 +361,57 @@ export default function App({ initialUser }: { initialUser: User | null }) {
             {modal === "funds" && user && (
               <Panel
                 title="STUDIO FUNDS"
-                foot={
-                  <>
-                    <button className="btn grey" onClick={() => setModal(null)}>CLOSE</button>
+                wide
+                foot={<button className="btn" onClick={() => setModal(null)}>CLOSE</button>}
+              >
+                <div className="kv big">
+                  <span>BALANCE</span>
+                  <b>&yen;{user.credits}</b>
+                </div>
+                <div className="note">
+                  Yugen (&yen;) is what the studio spends. You buy it once and it
+                  is drawn down as the staff work - there is no subscription and
+                  nothing expires.
+                </div>
+
+                <div className="hd2">TOP UP</div>
+                <div className="buy">
+                  {[[5, 500], [10, 1000], [25, 2750]].map(([usd, yug]) => (
                     <button
-                      className="btn"
+                      key={usd}
+                      className="pack"
                       onClick={async () => {
                         const r = await fetch("/api/auth", {
                           method: "POST", headers: { "content-type": "application/json" },
-                          body: JSON.stringify({ action: "topup", amount: 500 }),
+                          body: JSON.stringify({ action: "topup", amount: yug }),
                         }).then((x) => x.json());
                         if (r.error) return setToast(r.error);
                         setUser((u) => (u ? { ...u, credits: r.credits } : u));
-                        setToast(`Budget raised to ¥${r.credits}.`);
+                        setToast(`Added ¥${yug}.`);
                       }}
                     >
-                      ADD ¥500
+                      <b>&yen;{yug}</b>
+                      <span>${usd}</span>
+                      {usd === 25 && <i>+10% free</i>}
                     </button>
-                  </>
-                }
-              >
-                <div>¥{user.credits} left</div>
-                <div className="note" style={{ marginTop: 4 }}>
-                  Credits meter how much work the studio does: an image costs 4,
-                  a mesh 25, music 12, an sfx 3, a file 1. Anything a provider
-                  fails to deliver is refunded.
+                  ))}
                 </div>
-                <div className="note" style={{ marginTop: 4 }}>
-                  This is a spending guard, not a purchase. The API bills are
-                  already yours - the meter only exists so a runaway plan cannot
-                  quietly empty your account. Raise it whenever you like.
+
+                <div className="hd2">WHAT THINGS COST</div>
+                <div className="kv"><span>An image</span><b>&yen;4</b></div>
+                <div className="kv"><span>A 3D mesh</span><b>&yen;25</b></div>
+                <div className="kv"><span>A music track</span><b>&yen;12</b></div>
+                <div className="kv"><span>A sound effect</span><b>&yen;3</b></div>
+                <div className="kv"><span>A spoken line</span><b>&yen;5</b></div>
+                <div className="kv"><span>A written file</span><b>&yen;1</b></div>
+                <div className="note" style={{ marginTop: 6 }}>
+                  A whole small game runs about &yen;60-120. Anything a provider
+                  fails to deliver is refunded automatically, and a placeholder is
+                  never billed as art.
+                </div>
+                <div className="note">
+                  Self-hosted with your own API keys? Then this meter is only a
+                  spending guard - top up freely, the real bills are your own.
                 </div>
               </Panel>
             )}
@@ -1006,11 +1027,39 @@ function WorkPanel(p: {
 }
 
 /** The project folder, in the panel instead of a modal. */
+/** flat paths -> a tree, the way an editor shows a project */
+type FNode = { name: string; path: string; bytes?: number; kids?: FNode[] };
+function toTree(files: { path: string; bytes: number }[]): FNode[] {
+  const root: FNode[] = [];
+  for (const f of files) {
+    const parts = f.path.split("/");
+    let level = root;
+    parts.forEach((name, i) => {
+      const leaf = i === parts.length - 1;
+      const here = parts.slice(0, i + 1).join("/");
+      let node = level.find((n) => n.name === name && !!n.kids === !leaf);
+      if (!node) {
+        node = leaf ? { name, path: here, bytes: f.bytes } : { name, path: here, kids: [] };
+        level.push(node);
+      }
+      if (!leaf) level = node.kids!;
+    });
+  }
+  const sort = (ns: FNode[]): FNode[] =>
+    ns
+      .sort((a, b) => (b.kids ? 1 : 0) - (a.kids ? 1 : 0) || a.name.localeCompare(b.name))
+      .map((n) => (n.kids ? { ...n, kids: sort(n.kids) } : n));
+  return sort(root);
+}
+
 function FilesTab({ pid }: { pid: string }) {
   const [d, setD] = useState<{ files: { path: string; bytes: number }[]; total: number; dir: string; readUrl: string } | null>(null);
   const [err, setErr] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [shut, setShut] = useState<Record<string, boolean>>({});
+  const [making, setMaking] = useState<null | "file" | "folder">(null);
+  const [name, setName] = useState("");
 
   const load = useCallback(() => {
     setErr("");
@@ -1026,22 +1075,66 @@ function FilesTab({ pid }: { pid: string }) {
     fetch(d.readUrl + sel).then((r) => r.text()).then((t) => setText(t.slice(0, 8000)));
   }, [sel, d]);
 
+  const create = async () => {
+    const p = name.trim();
+    if (!p) return;
+    const r = await fetch(`/api/projects/${pid}/files/new`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: p, folder: making === "folder" }),
+    }).then((x) => x.json());
+    setMaking(null); setName("");
+    if (r.error) return setErr(r.error);
+    load();
+    if (!r.folder) setSel(p);
+  };
+
+  const row = (n: FNode, depth: number): React.ReactNode => {
+    if (n.kids) {
+      const closed = shut[n.path];
+      return (
+        <div key={n.path}>
+          <button className="opt dir" style={{ paddingLeft: 6 + depth * 12 }} onClick={() => setShut((v) => ({ ...v, [n.path]: !closed }))}>
+            {closed ? "\u25b8" : "\u25be"} {n.name}/
+          </button>
+          {!closed && n.kids.map((k) => row(k, depth + 1))}
+        </div>
+      );
+    }
+    return (
+      <button
+        key={n.path}
+        className={`opt ${sel === n.path ? "sel" : ""}`}
+        style={{ paddingLeft: 6 + depth * 12 }}
+        onClick={() => setSel(n.path)}
+      >
+        {n.name} <span className="note">{KB(n.bytes ?? 0)}</span>
+      </button>
+    );
+  };
+
   const isImg = sel && /\.(png|jpe?g|gif|webp|svg)$/i.test(sel);
   const isSnd = sel && /\.(mp3|wav|ogg)$/i.test(sel);
   return (
     <>
       <div className="wbody">
-        {err && <div className="note" style={{ color: "var(--red)" }}>Could not read the folder: {err}</div>}
+        {err && <div className="note" style={{ color: "var(--red)" }}>{err}</div>}
         {!d && !err && <div className="note">Reading the folder...</div>}
-        {d && !d.files.length && <div className="note">Nothing on disk yet.</div>}
-        {d && !!d.files.length && (
+        {d && (
           <>
             <div className="note" style={{ wordBreak: "break-all", marginBottom: 6 }}>{d.dir}</div>
-            {d.files.map((f) => (
-              <button key={f.path} className={`opt ${sel === f.path ? "sel" : ""}`} onClick={() => setSel(f.path)}>
-                {f.path} <span className="note">{KB(f.bytes)}</span>
-              </button>
-            ))}
+            {!d.files.length && <div className="note">Empty. Add a file to start.</div>}
+            {toTree(d.files).map((n) => row(n, 0))}
+            {making && (
+              <div className="row" style={{ marginTop: 6, gap: 4 }}>
+                <input
+                  className="inp" autoFocus value={name}
+                  placeholder={making === "folder" ? "js/levels" : "js/levels/level1.json"}
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") create(); if (e.key === "Escape") setMaking(null); }}
+                />
+                <button className="dbtn" onClick={create}>ADD</button>
+              </div>
+            )}
             {sel && (
               <div style={{ marginTop: 8, borderTop: "2px solid var(--black)", paddingTop: 8 }}>
                 <div style={{ marginBottom: 4 }}>{sel}</div>
@@ -1054,8 +1147,10 @@ function FilesTab({ pid }: { pid: string }) {
         )}
       </div>
       <div className="wact">
+        <button className="dbtn" onClick={() => { setMaking("file"); setName(""); }}>NEW FILE</button>
+        <button className="dbtn" onClick={() => { setMaking("folder"); setName(""); }}>NEW FOLDER</button>
         <button className="dbtn" onClick={load}>REFRESH</button>
-        <a className="dbtn" href={`/api/projects/${pid}/export`} style={{ textDecoration: "none" }}>DOWNLOAD .ZIP</a>
+        <a className="dbtn" href={`/api/projects/${pid}/export`} style={{ textDecoration: "none" }}>.ZIP</a>
       </div>
     </>
   );
