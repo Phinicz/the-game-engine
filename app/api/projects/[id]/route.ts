@@ -1,6 +1,8 @@
+import { rm } from "node:fs/promises";
+import path from "node:path";
 import { NextResponse } from "next/server";
 import { playToken, requireUser } from "@/lib/auth";
-import { all, get } from "@/lib/db";
+import { all, ASSET_DIR, get, logEvent, run } from "@/lib/db";
 import { isRunning, startRun, stopRun } from "@/lib/run";
 import { clientIp, limited, sameOrigin } from "@/lib/http";
 
@@ -44,6 +46,30 @@ export async function GET(req: Request, { params }: P) {
   }
 }
 
+/**
+ * Delete a project and everything it made.
+ *
+ * Projects pile up - a studio with fifteen dead drafts is a studio you cannot
+ * find anything in - and there was no way to remove one short of editing the
+ * database by hand. Stops the run first: deleting the folder out from under a
+ * working desk would have it writing into nothing.
+ */
+export async function DELETE(req: Request, { params }: P) {
+  if (!sameOrigin(req)) return NextResponse.json({ error: "bad origin" }, { status: 403 });
+  try {
+    const { id } = await params;
+    await owned(id);
+    stopRun(id);
+    for (const t of ["events", "assets", "tasks"]) run(`DELETE FROM ${t} WHERE project_id = ?`, id);
+    run("DELETE FROM projects WHERE id = ?", id);
+    await rm(path.join(ASSET_DIR, id), { recursive: true, force: true }).catch(() => {});
+    return NextResponse.json({ deleted: id });
+  } catch (e) {
+    const m = e instanceof Error ? e.message : "failed";
+    return NextResponse.json({ error: m }, { status: m === "UNAUTHORIZED" ? 401 : 404 });
+  }
+}
+
 /** Start the studio working, or stop it: POST {action:"stop"}. */
 export async function POST(req: Request, { params }: P) {
   if (!sameOrigin(req)) return NextResponse.json({ error: "bad origin" }, { status: 403 });
@@ -53,6 +79,22 @@ export async function POST(req: Request, { params }: P) {
     const body = await req.json().catch(() => ({}));
 
     if (body?.action === "stop") return NextResponse.json({ stopped: stopRun(id) });
+
+    /**
+     * Put one task back on the board and work it again.
+     *
+     * A blocked task used to be permanent: the only way to have another go was
+     * to re-run the entire project, paying for every task that had already
+     * succeeded. Now the producer's note is the brief for the retry.
+     */
+    if (body?.action === "retry" && body?.taskId) {
+      const t = get<any>("SELECT id FROM tasks WHERE id = ? AND project_id = ?", String(body.taskId), id);
+      if (!t) return NextResponse.json({ error: "no such task" }, { status: 404 });
+      if (isRunning(id)) return NextResponse.json({ error: "The studio is already working." }, { status: 409 });
+      run("UPDATE tasks SET status = 'todo', attempts = 0 WHERE id = ?", t.id);
+      logEvent(id, "producer", "status", "Put a task back on the board.");
+      return NextResponse.json({ retried: t.id, started: startRun(id, u.id) });
+    }
 
     if (limited(`run:${u.id}`, 10, 60_000) || limited(`runip:${clientIp(req)}`, 20, 60_000))
       return NextResponse.json({ error: "Slow down - too many runs." }, { status: 429 });

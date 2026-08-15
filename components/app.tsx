@@ -32,6 +32,9 @@ export default function App({ initialUser }: { initialUser: User | null }) {
   // to WHILE the studio works, not modals that take the screen away from it.
   const [dockDev, setDockDev] = useState<DeviceId>("iphone15");
   const [tab, setTab] = useState<Tab>("board");
+  // deleting a project destroys its whole folder; it gets a confirmation, and
+  // the confirmation names what is about to go
+  const [confirmDel, setConfirmDel] = useState<any>(null);
   const [docked, setDocked] = useState(false);
   const openTab = (t: Tab) => { setTab(t); setDocked(true); };
   const since = useRef(0);
@@ -273,6 +276,7 @@ export default function App({ initialUser }: { initialUser: User | null }) {
             {modal === "games" && (
               <Games
                 onImport={() => setModal("import")}
+                onDelete={(x) => setConfirmDel(x)}
                 projects={projects}
                 onPick={(id) => {
                   setModal(null);
@@ -308,6 +312,36 @@ export default function App({ initialUser }: { initialUser: User | null }) {
               />
             )}
             {modal === "review" && st && <Review st={st} onClose={() => setModal(null)} />}
+            {confirmDel && (
+              <Panel
+                title="DELETE THIS GAME?"
+                foot={
+                  <>
+                    <button className="btn grey" onClick={() => setConfirmDel(null)}>KEEP IT</button>
+                    <button
+                      className="btn"
+                      onClick={async () => {
+                        const gone = confirmDel.id;
+                        setConfirmDel(null);
+                        const r = await fetch(`/api/projects/${gone}`, { method: "DELETE" }).then((x) => x.json());
+                        if (r.error) return setToast(r.error);
+                        if (pid === gone) { setPid(null); setSt(null); setDocked(false); }
+                        loadProjects();
+                        setToast("Deleted.");
+                      }}
+                    >
+                      DELETE
+                    </button>
+                  </>
+                }
+              >
+                <div>{confirmDel.title}</div>
+                <div className="note" style={{ marginTop: 4 }}>
+                  Its plan, its assets and its whole folder on disk go with it.
+                  There is no undo. Export it first if you want to keep the game.
+                </div>
+              </Panel>
+            )}
           </>
         )}
       </div>
@@ -672,7 +706,7 @@ function WorkPanel(p: {
           ) : (
             <div className="wbody"><div className="note">No index.html yet - the coder writes it last.</div></div>
           ))}
-        {p.tab === "board" && <BoardTab st={st} />}
+        {p.tab === "board" && <BoardTab st={st} pid={p.pid} />}
         {p.tab === "files" && <FilesTab pid={p.pid} />}
         {p.tab === "assets" && <AssetsTab assets={st.assets ?? []} />}
       </div>
@@ -737,9 +771,20 @@ function FilesTab({ pid }: { pid: string }) {
 }
 
 /** The plan, as it is actually going. */
-function BoardTab({ st }: { st: State }) {
+function BoardTab({ st, pid }: { st: State; pid: string }) {
   const plan = st.project?.plan;
   const tasks = st.tasks ?? [];
+  const [msg, setMsg] = useState("");
+  // one task back on the board, rather than paying to re-run the whole project
+  const retry = async (taskId: string) => {
+    setMsg("");
+    const r = await fetch(`/api/projects/${pid}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "retry", taskId }),
+    }).then((x) => x.json());
+    setMsg(r.error ?? "Back on the board.");
+  };
   return (
     <div className="wbody">
       {!plan && <div className="note">Nothing on the board yet. Pitch a game.</div>}
@@ -755,11 +800,15 @@ function BoardTab({ st }: { st: State }) {
                   <span className="tag">{t.role}</span>
                   <span style={{ flex: 1 }}>{t.title}</span>
                   {t.credits_spent > 0 && <span className="note">¥{t.credits_spent}</span>}
+                  {t.status === "blocked" && !st.running && (
+                    <button className="dbtn" onClick={() => retry(t.id)}>RETRY</button>
+                  )}
                 </div>
                 {t.review && <div className="tverdict">PRODUCER: {t.review}</div>}
               </div>
             );
           })}
+          {msg && <div className="note" style={{ marginTop: 6, color: "var(--navy)" }}>{msg}</div>}
           <div className="note" style={{ marginTop: 8 }}>ART: {plan.art_direction}</div>
           <div className="note">AUDIO: {plan.audio_direction}</div>
         </>
@@ -1203,7 +1252,7 @@ const TASK_MARK: Record<string, { m: string; c: string }> = {
 /* ---- asset inventory ---- */
 
 /* ---- back catalogue ---- */
-function Games(p: { projects: any[]; onPick: (id: string) => void; onClose: () => void; onOut: () => void; onImport: () => void }) {
+function Games(p: { projects: any[]; onPick: (id: string) => void; onClose: () => void; onOut: () => void; onImport: () => void; onDelete: (x: any) => void }) {
   return (
     <Panel
       title="BACK CATALOGUE"
@@ -1217,9 +1266,20 @@ function Games(p: { projects: any[]; onPick: (id: string) => void; onClose: () =
     >
       {p.projects.length === 0 && <div className="note">No releases yet.</div>}
       {p.projects.map((x) => (
-        <button key={x.id} className="opt" onClick={() => p.onPick(x.id)}>
-          <span className={`tag ${x.status}`}>{x.status}</span> {x.title}
-        </button>
+        <div key={x.id} className="row" style={{ gap: 2 }}>
+          <button className="opt" style={{ flex: 1 }} onClick={() => p.onPick(x.id)}>
+            <span className={`tag ${x.status}`}>{x.status}</span> {x.title}
+          </button>
+          {/* projects pile up; deleting one was a database edit until now */}
+          <button
+            className="btn grey"
+            title={`delete ${x.title}`}
+            style={{ flex: "none", padding: "0 5px" }}
+            onClick={() => p.onDelete(x)}
+          >
+            X
+          </button>
+        </div>
       ))}
     </Panel>
   );
