@@ -11,7 +11,7 @@ type Task = { id: string; seq: number; role: string; title: string; status: stri
 type State = { project: any; running: boolean; credits: number; playUrl?: string; tasks: Task[]; events: Ev[]; assets: Asset[] };
 
 
-type Modal = null | "auth" | "new" | "staff" | "assets" | "games" | "review" | "card" | "plan" | "play" | "files" | "import";
+type Modal = null | "auth" | "new" | "staff" | "assets" | "games" | "review" | "card" | "plan" | "play" | "files" | "import" | "funds";
 
 export default function App({ initialUser }: { initialUser: User | null }) {
   const [user, setUser] = useState<User | null>(initialUser);
@@ -210,7 +210,7 @@ export default function App({ initialUser }: { initialUser: User | null }) {
           <Title onIn={(u) => setUser(u)} modal={modal} setModal={setModal} keys={keys} />
         ) : (
           <>
-            <TopBar user={user} week={week} />
+            <TopBar user={user} week={week} onFunds={() => setModal("funds")} />
             <Office
               views={views}
               pops={pops}
@@ -312,6 +312,42 @@ export default function App({ initialUser }: { initialUser: User | null }) {
               />
             )}
             {modal === "review" && st && <Review st={st} onClose={() => setModal(null)} />}
+            {modal === "funds" && user && (
+              <Panel
+                title="STUDIO FUNDS"
+                foot={
+                  <>
+                    <button className="btn grey" onClick={() => setModal(null)}>CLOSE</button>
+                    <button
+                      className="btn"
+                      onClick={async () => {
+                        const r = await fetch("/api/auth", {
+                          method: "POST", headers: { "content-type": "application/json" },
+                          body: JSON.stringify({ action: "topup", amount: 500 }),
+                        }).then((x) => x.json());
+                        if (r.error) return setToast(r.error);
+                        setUser((u) => (u ? { ...u, credits: r.credits } : u));
+                        setToast(`Budget raised to ¥${r.credits}.`);
+                      }}
+                    >
+                      ADD ¥500
+                    </button>
+                  </>
+                }
+              >
+                <div>¥{user.credits} left</div>
+                <div className="note" style={{ marginTop: 4 }}>
+                  Credits meter how much work the studio does: an image costs 4,
+                  a mesh 25, music 12, an sfx 3, a file 1. Anything a provider
+                  fails to deliver is refunded.
+                </div>
+                <div className="note" style={{ marginTop: 4 }}>
+                  This is a spending guard, not a purchase. The API bills are
+                  already yours - the meter only exists so a runaway plan cannot
+                  quietly empty your account. Raise it whenever you like.
+                </div>
+              </Panel>
+            )}
             {confirmDel && (
               <Panel
                 title="DELETE THIS GAME?"
@@ -419,14 +455,16 @@ const tally = (assets: Asset[]) => {
 
 // the project title lives in the menu gauge, not up here - Press Start 2P is
 // wide enough that four chips would run off the edge of the bar
-function TopBar({ user, week }: { user: User; week: number }) {
+function TopBar({ user, week, onFunds }: { user: User; week: number; onFunds: () => void }) {
   return (
     <div className="topbar">
       <span className="tb-box">{user.studio_name}</span>
-      <span className="tb-box">
+      {/* funds are a button: running dry used to be a dead end with no door */}
+      <button className="tb-box" onClick={onFunds} title="what credits are, and how to add more"
+        style={{ color: user.credits <= 50 ? "var(--red)" : undefined }}>
         <span className="lb">FUNDS</span>
         <span className="v">&yen;{user.credits}</span>
-      </span>
+      </button>
       <span className="grow" />
       <span className="tb-box">
         <span className="lb">Y1</span>M{Math.floor(week / 4) + 1} W{(week % 4) + 1}

@@ -19,8 +19,8 @@ Expensive thinking happens once. Everything else runs on the cheap model.
 cp .env.example .env.local && npm install && npm run dev
 ```
 
-Then open http://localhost:3000, found a studio, pitch a game, hit **Start
-production**. Node 24+ (the database is `node:sqlite`, built in — there is no
+Then open http://localhost:3000, found a studio, and pitch a game - greenlighting
+it starts production straight away. Node 24+ (the database is `node:sqlite`, built in — there is no
 database to install).
 
 Self-check, with the dev server running:
@@ -85,19 +85,28 @@ write code. The gate is `canUse()` in `lib/tools.ts`, enforced in `lib/run.ts`.
 
 Every tool has a price (image 4, mesh 25, music 12, SFX 3, voice 5, file 1).
 Charges are taken up front and **refunded automatically if the provider
-fails** — nobody pays for a 500 from ElevenLabs. Running out mid-task tells the
-model to wrap up and hand back what it has, rather than dying.
+fails** — nobody pays for a 500 from ElevenLabs, and a placeholder is not billed
+as art. Running out mid-task tells the model to wrap up and hand back what it
+has, rather than dying.
+
+Credits are a **spending guard, not a product**: the API bills are already
+yours, and the meter only exists so a runaway plan cannot quietly empty your
+account. Click FUNDS to raise it. Set `SELF_HOSTED=0` to turn top-ups off on a
+deployment where you intend to bill.
 
 ## Layout
 
 ```
 lib/tools.ts      the registry: schemas + teaching text + prices + permissions
-lib/agents.ts     the two model clients and their system prompts
-lib/run.ts        orchestrator: plan once, then work the board task by task
-lib/providers.ts  fetch wrappers for image / Meshy / ElevenLabs
+lib/agents.ts     the two model clients, their prompts, and the producer's review
+lib/review.ts     mechanical inspection: sizes, JS syntax, the link check
+lib/run.ts        orchestrator: plan once, work the board, review every task
+lib/providers.ts  fetch wrappers for image / Meshy / ElevenLabs, file helpers
+lib/zip.ts        a ZIP writer in stdlib, for Download .zip
 lib/db.ts         node:sqlite schema + the credit ledger
-components/       the office, the panels, the sound player
-app/api/          auth, projects, poll endpoint, asset serving, selftest
+components/       the office, the work panel, the device shells, the sound player
+app/api/play/     serves a project folder as the game's web root
+app/api/          auth, projects, files, export, import, assets, selftest
 scripts/art.mjs   green-screen JPEGs -> exact-size PNG sprites   (npm run art)
 scripts/sfx.mjs   ElevenLabs -> the interface's own sound set    (npm run sfx)
 public/sprites/   what the game draws
@@ -106,9 +115,30 @@ public/audio/     what the game plays
 
 ## The interface
 
-A fixed **512x384 pixel stage** scaled to the window - nothing reflows, the
-whole screen zooms as one block. Title screen, then a single office view:
-six desks, staff seated from behind, Kairosoft point bubbles popping off
+Two halves. On the left a fixed **pixel stage** scaled by integer zoom: the
+office, the menu, and a scrolling activity log along the bottom. On the right a
+**work panel** that stays open while the studio works - four tabs, none of which
+cover the office:
+
+| tab | what it is for |
+|---|---|
+| **GAME** | the game running at a real device size - iPhone 15 Pro, iPhone SE, Pixel 8, Galaxy S24, iPad Air, desktop - with a ROTATE toggle. Served straight from the project folder, so a file a desk just wrote is one RELOAD away. No build step. |
+| **BOARD** | every task, its status, what it cost, and the producer's verdict underneath. A blocked task has a RETRY that puts just that task back. |
+| **FILES** | the real folder: every path and size, the absolute directory to paste into Explorer, a preview of any file, and Download .zip. |
+| **ASSETS** | everything the studio made, with image previews and audio players. |
+
+Each desk's monitor is the studio's status light: dark when idle, green with a
+marching scanline while that agent's model is mid-call, amber when it is
+blocked. New games are one box - say what you want to play; the producer picks
+the genre and art direction unless you tell it otherwise.
+
+The old five-step interview (pick ONE genre, ONE platform, ONE art style) is
+gone. Everything here is a browser build, which means it is a desktop game and
+a phone game at the same time.
+
+### The pixel stage
+
+Six desks, staff seated from behind, Kairosoft point bubbles popping off
 whoever just delivered (green Graphics, pink Sound, blue Fun, orange Tech),
 a right-hand menu column, and a dialogue box with a portrait.
 
