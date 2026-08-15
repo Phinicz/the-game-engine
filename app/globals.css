@@ -1,0 +1,612 @@
+/* ===== The Game Engine :: Game Dev Story interface =========================
+   Everything lives inside a fixed 512x352 pixel STAGE scaled by an INTEGER
+   factor. Two rules keep it looking like a game instead of a web page:
+     1. never scale by a fraction - half-pixel edges are what read as "cheap"
+     2. every font-size is a multiple of 8, the grid Press Start 2P is drawn on
+   Art: public/sprites (npm run art). Sound: public/audio (npm run sfx).
+   ========================================================================= */
+
+@font-face {
+  font-family: "PixelFont";
+  src: url("/fonts/pixel.woff2") format("woff2");
+  font-display: block;
+}
+
+:root {
+  --black: #17171f;
+  --navy: #33406e;
+  --navy-d: #212a4d;
+  --cream: #fdf3d8;
+  --cream-d: #e8d7ac;
+  --floor: #e3c391;
+  --blue: #4a7fd4;
+  --green: #4fb04f;
+  --pink: #e87ab0;
+  --orange: #e8963c;
+  --red: #d94a4a;
+  --gold: #f5c542;
+  --font: "PixelFont", "Courier New", monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: #0b0b12;
+  font-family: var(--font);
+  color: var(--black);
+  image-rendering: pixelated;
+  overflow: hidden;
+  -webkit-font-smoothing: none;
+  text-rendering: geometricPrecision;
+}
+button { font: inherit; color: inherit; cursor: pointer; border: none; background: none; }
+input, select, textarea { font: inherit; }
+
+/* ---- the scaled stage ----
+   zoom, NOT transform: scale(). transform promotes the stage to a composited
+   layer that Chrome rasterises at 1x and then bilinearly scales up - which is
+   why everything looked soft even at a whole-number factor. zoom re-lays-out
+   at the target size, so glyphs render natively at 16px and sprites scale
+   nearest-neighbour. The logical size is the viewport DIVIDED by the zoom, so
+   the stage always fills the window instead of sitting in black bars. */
+.frame { height: 100dvh; width: 100vw; overflow: hidden; background: #0b0b12; display: flex; align-items: center; }
+
+/* ---- the game dock -------------------------------------------------------
+   Lives OUTSIDE .stage on purpose. The stage is a 512px pixel-art canvas
+   scaled by integer zoom; the game is a real app at a real resolution, and
+   cramming it into a 376px modal inside a zoomed stage made it a postage
+   stamp. The dock is measured in true device pixels and the office simply
+   gets the width that is left. */
+.dock {
+  flex: none; height: 100dvh; background: #0b0b12; border-left: 3px solid #000;
+  display: flex; flex-direction: column; color: #d8d8e0;
+  font-family: "Press Start 2P", monospace; font-size: 11px;
+}
+.dock .dhead {
+  display: flex; align-items: center; gap: 6px; padding: 8px;
+  background: var(--navy); color: #fff; flex: none;
+}
+.dock .dhead .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock .dbtn {
+  background: var(--cream); border: 2px solid var(--black); color: var(--black);
+  padding: 7px 9px; cursor: pointer; font: inherit; line-height: 1;
+}
+.dock .dbtn:hover { background: #fff; }
+.dock .dbtn.on { background: var(--gold); }
+.dock .dbar { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; flex: none; }
+.dock .dstage {
+  flex: 1; display: grid; place-items: center; overflow: hidden;
+  background: repeating-conic-gradient(#15151f 0% 25%, #1b1b26 0% 50%) 50% / 16px 16px;
+}
+.dock .dfoot { padding: 8px 10px; color: #8b8b96; flex: none; line-height: 1.6; font-size: 10px; }
+
+/* ---- the work panel ------------------------------------------------------
+   Everything you actually DO with a project used to be a modal: the board, the
+   files, the assets. Each one covered the office, closed the moment you touched
+   anything else, and could never be open next to another. You could not read
+   the plan while watching the log, or check a file while the game ran.
+
+   So they are tabs in one panel that stays put. The office keeps the left, this
+   keeps the right, and switching tabs costs one click and loses nothing. It is
+   outside the zoomed stage, so its type is real pixels and legible. */
+.wp { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.wp .tabs { display: flex; gap: 3px; padding: 6px 8px 0; flex: none; flex-wrap: wrap; }
+.wp .tab {
+  background: #1b1b26; border: 2px solid #000; border-bottom: 0; color: #9a9aa6;
+  padding: 7px 10px; cursor: pointer; font: inherit; line-height: 1;
+}
+.wp .tab:hover { color: #fff; }
+.wp .tab.on { background: var(--cream); color: var(--black); }
+.wp .wbody {
+  flex: 1; min-height: 0; overflow: auto; background: var(--cream); color: var(--black);
+  border-top: 2px solid #000; padding: 10px; line-height: 1.65;
+}
+.wp .wbody .note { color: #6b6357; font-size: 11px; }
+.wp .wbody .row { display: flex; gap: 8px; align-items: baseline; }
+.wp .wbody .opt {
+  display: block; width: 100%; text-align: left; padding: 5px 6px; line-height: 1.4;
+  border-left: 3px solid transparent;
+}
+.wp .wbody .opt:hover { background: #fff; }
+.wp .wbody .opt.sel { background: var(--gold); border-left-color: var(--black); }
+.wp .wbody .tag {
+  background: var(--navy); color: #fff; padding: 2px 6px; font-size: 10px; flex: none;
+}
+.wp .wact {
+  display: flex; gap: 6px; padding: 8px; flex: none; background: #14141c;
+  border-top: 2px solid #000; flex-wrap: wrap;
+}
+/* a task on the board */
+.wp .trow { padding: 6px 0; border-bottom: 1px solid #ddd0ad; }
+.wp .trow:last-child { border-bottom: 0; }
+.wp .tmark { width: 22px; flex: none; font-weight: bold; }
+.wp .tverdict { color: #6b6357; font-size: 11px; padding-left: 30px; }
+
+/* ---- device shells ------------------------------------------------------
+   Drawn in CSS rather than shipped as photographs: product renders of real
+   handsets are someone else's copyrighted images, and this app has to keep
+   working from a folder with no network. So the shells are built from the
+   details that actually identify a device - a Dynamic Island, a punch-hole, an
+   SE's forehead and chin, an iPad's slim even frame - at the real viewport
+   sizes, which is the part that changes how the game lays out. */
+.dev {
+  position: relative;
+  background: linear-gradient(150deg, #4a4a52 0%, #2a2a31 18%, #1b1b21 50%, #2f2f37 82%, #55555e 100%);
+  box-shadow: 0 0 0 1px #000, 0 18px 44px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.06);
+}
+.dev > .screen { position: relative; overflow: hidden; background: #000; }
+.dev iframe { display: block; border: 0; background: #000; }
+
+/* titanium-ish rail highlight down the long edges */
+.dev.ios::before, .dev.android::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 1px 0 0 rgba(255,255,255,.14), inset -1px 0 0 rgba(255,255,255,.14);
+}
+
+/* cameras */
+.cam { position: absolute; z-index: 3; background: #05050a; box-shadow: inset 0 0 0 1px #16161c; }
+.cam.island { left: 50%; top: 13px; transform: translateX(-50%); width: 96px; height: 27px; border-radius: 14px; }
+.cam.island.rot { left: 13px; top: 50%; transform: translateY(-50%); width: 27px; height: 96px; }
+.cam.punch { left: 50%; top: 13px; transform: translateX(-50%); width: 11px; height: 11px; border-radius: 50%; }
+.cam.punch.rot { left: 13px; top: 50%; transform: translateY(-50%); }
+.cam.dot { left: 50%; top: 12px; transform: translateX(-50%); width: 6px; height: 6px; border-radius: 50%; background: #23232a; }
+.cam.dot.rot { left: 12px; top: 50%; transform: translateY(-50%); }
+
+/* power / volume rail */
+.pwr {
+  position: absolute; right: -2px; top: 132px; width: 2px; height: 64px;
+  border-radius: 0 2px 2px 0; background: linear-gradient(#6a6a74, #3a3a42);
+}
+.pwr.rot { right: auto; left: 132px; top: -2px; width: 64px; height: 2px; border-radius: 2px 2px 0 0; }
+
+/* the home indicator that sits over the game on a modern iPhone */
+.homebar {
+  position: absolute; left: 50%; bottom: 9px; transform: translateX(-50%);
+  width: 118px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.5); z-index: 3;
+}
+.homebar.rot { left: auto; right: 9px; bottom: 50%; transform: translateY(50%); width: 4px; height: 118px; }
+
+.dev.tablet { background: linear-gradient(150deg, #5a5a62 0%, #303038 20%, #232329 55%, #3a3a42 100%); }
+.dev.browser {
+  background: #23232b; border-radius: 8px 8px 4px 4px !important; padding: 22px 4px 4px !important;
+  box-shadow: 0 0 0 1px #000, 0 14px 34px rgba(0,0,0,.55);
+}
+.dev.browser::after {
+  content: ""; position: absolute; left: 10px; top: 8px;
+  width: 6px; height: 6px; border-radius: 50%; background: #ff5f57;
+  box-shadow: 11px 0 0 #febc2e, 22px 0 0 #28c840;
+}
+
+.stage {
+  position: relative;
+  width: var(--sw, 512px); height: var(--sh, 352px);
+  zoom: var(--z, 2);
+  background: #8fa9b8;
+  overflow: hidden;
+  font-size: 8px;
+  line-height: 1;
+}
+
+/* ---- top bar ---- */
+.topbar {
+  position: absolute; left: 0; top: 0; right: 0; height: 24px;
+  background: var(--navy); border-bottom: 2px solid var(--black);
+  display: flex; align-items: center; gap: 6px; padding: 0 6px;
+  color: #fff; overflow: hidden;
+}
+.tb-box {
+  background: var(--navy-d); border: 2px solid var(--black);
+  padding: 0 4px; height: 18px; display: flex; align-items: center; gap: 5px;
+  flex: none; max-width: 168px; overflow: hidden; white-space: nowrap;
+}
+.tb-box .v { color: var(--gold); }
+.grow { flex: 1; }
+
+/* ---- office room :: isometric ------------------------------------------
+   Sliced from the second asset sheet by `npm run isoart2`; wall decor is drawn
+   by `npm run props`. Geometry was proven in scripts/roommock.mjs before it
+   came anywhere near CSS. */
+.room {
+  position: absolute; left: 0; top: 24px; right: 128px; bottom: 128px;
+  background:
+    url("/sprites/iso/wall-band.png") 0 0 / 1px 104px repeat-x,
+    url("/sprites/iso/floor-tile.png") 0 98px / 96px 48px repeat;
+  border-right: 2px solid var(--black);
+  overflow: hidden;
+}
+
+/* Wall decor is drawn FLAT (npm run props), not as iso parallelograms: the
+   back wall is a horizontal band, a plane parallel to the screen, so anything
+   on it faces the camera square-on. The sheet's slanted versions looked pasted
+   on at the wrong angle whichever way they were flipped. */
+.walldecor {
+  position: absolute; left: 0; right: 0; top: 24px; height: 46px;
+  display: flex; align-items: center; justify-content: space-evenly; padding: 0 24px;
+}
+.walldecor > * { position: relative; flex: none; }
+.window { width: 56px; height: 42px; background: url("/sprites/props/window.png") 0 0 / 100% 100%; }
+.poster { width: 36px; height: 44px; background: url("/sprites/props/poster.png") 0 0 / 100% 100%; }
+.clock  { width: 26px; height: 26px; background: url("/sprites/props/clock.png") 0 0 / 100% 100%; }
+
+/* floor-standing props, in the room's margins */
+.plant   { position: absolute; left: 2px;  bottom: 2px;  width: 45px; height: 63px; background: url("/sprites/iso/plant.png") 0 0 / 100% 100%; }
+.sofa    { position: absolute; right: 4px; bottom: 2px;  width: 80px; height: 68px; background: url("/sprites/iso/sofa.png") 0 0 / 100% 100%; }
+.shelf-art { border: 0; padding: 0; position: absolute; right: 8px; top: 94px;  width: 48px; height: 74px; background: url("/sprites/iso/shelf.png") 0 0 / 100% 100%; }
+.whiteboard { border: 0; padding: 0; position: absolute; left: 10px; top: 96px; width: 58px; height: 72px; background: url("/sprites/iso/whiteboard.png") 0 0 / 100% 100%; }
+.bin     { position: absolute; left: 8px;  bottom: 72px; width: 34px; height: 43px; background: url("/sprites/iso/bin.png") 0 0 / 100% 100%; }
+.cooler  { border: 0; padding: 0; position: absolute; left: calc(25% - 15px); top: -6px; width: 30px; height: 70px; background: url("/sprites/iso/cooler.png") 0 0 / 100% 100%; }
+.cabinet { position: absolute; left: calc(62% - 21px); top: -8px; width: 43px; height: 64px; background: url("/sprites/iso/cabinet.png") 0 0 / 100% 100%; }
+/* printer/coffee/boxes/chair/rug are sliced and available but unplaced -
+   the floor has no room left that does not collide with a desk. */
+
+/* ---- desks ----
+   This desk has its keyboard on the LEFT and the staff face RIGHT, so the
+   worker sits to the desk's LEFT with their hands on the keys. The desk is
+   further from the camera, so it paints first and the person overlaps it. */
+.desks {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  top: 90px; width: min(640px, 72%); height: 165px;
+}
+.station {
+  position: absolute; width: 86px; height: 77px;
+  background: none; border: 0; padding: 0; text-align: left;
+}
+/* interactive: the office IS the navigation. Everything clickable lifts and
+   outlines on hover so it reads as a target rather than scenery. */
+.hot { cursor: pointer; }
+.hot:hover { filter: brightness(1.12) drop-shadow(0 0 2px var(--gold)); }
+.hot:active { transform: translateY(1px); }
+.station.hot:hover .chr { filter: drop-shadow(0 0 2px var(--gold)); }
+.station.hot:hover .plate { color: var(--gold); }
+.hot:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+.desk {
+  position: absolute; left: 8px; top: 0; width: 78px; height: 69px;
+  background: url("/sprites/iso/desk.png") 0 0 / 100% 100%;
+}
+.chr {
+  position: absolute; left: 0; top: 14px; width: 44px; height: 63px;
+  background: url("/sprites/iso/staff-atlas.png") 0 0 / 264px 378px;
+}
+
+/* ---- the monitors -------------------------------------------------------
+   Sits exactly on the glass of desk.png (screen face x33-43, y7-19 in the
+   78x69 sprite; the desk itself starts 8px into the station).
+
+   This is the office's only honest progress indicator: if a desk's screen is
+   lit and scrolling, a model is mid-call at that desk right now. Steps() on
+   every animation so it flickers in whole pixels and stays pixel-art rather
+   than fading like a CSS gradient. */
+.screen {
+  position: absolute; left: 41px; top: 8px; width: 10px; height: 11px;
+  background: #10131f; image-rendering: pixelated;
+}
+/* powered but nobody home: dim standby glow */
+.screen.on { background: #1b2740; box-shadow: inset 0 0 0 1px #26354f; }
+/* the office is asleep - no run in flight */
+.screen.off { background: #0d0f18; }
+
+/* BUSY: a model is generating at this desk. Bright green, with a scanline
+   marching down the glass so it reads as activity at a glance, plus a code-ish
+   flicker on the glow itself. */
+.screen.busy {
+  background: #103a1c;
+  animation: crtflicker .5s steps(2, end) infinite;
+}
+.screen.busy::before {
+  content: ""; position: absolute; left: 1px; right: 1px; height: 2px;
+  background: #4be08a;
+  animation: scanline .7s steps(5, end) infinite;
+}
+/* the little "text" being typed on screen */
+.screen.busy::after {
+  content: ""; position: absolute; left: 2px; right: 2px; top: 7px; height: 1px;
+  background: #2f9c5c;
+  animation: typeline .34s steps(3, end) infinite;
+}
+@keyframes crtflicker {
+  0%   { box-shadow: inset 0 0 0 1px #2f9c5c; }
+  100% { box-shadow: inset 0 0 0 1px #4be08a; }
+}
+@keyframes scanline {
+  0%   { top: 1px; }
+  100% { top: 9px; }
+}
+@keyframes typeline {
+  0%   { right: 7px; }
+  100% { right: 2px; }
+}
+
+/* ERROR: this desk is blocked. Amber, pulsing, no scan - stalled, not working. */
+.screen.err {
+  background: #3a2410;
+  animation: errblink .44s steps(2, end) infinite;
+}
+@keyframes errblink {
+  0%   { background: #3a2410; box-shadow: inset 0 0 0 1px #7a4a12; }
+  100% { background: #6b3d10; box-shadow: inset 0 0 0 1px #ffb84d; }
+}
+/* ---- life ---------------------------------------------------------------
+   Every desk animates, always; an office of still sprites reads as a
+   screenshot. All six poses live in ONE atlas (staff-atlas.png, 6 poses x 6
+   characters), so a pose change is a background-POSITION move, not a
+   background-IMAGE swap. Swapping the image forces a decode on every flip and
+   with six sprites cycling it janks the whole page.
+
+   x = which character (set inline from React), y = which pose:
+     type-a 0   type-b -63   point -126   cheer -189   slump -252   type-c -315
+   background-position-x is animation-safe here because only y is keyframed. */
+
+.chr { animation: idlepose 7s infinite; }
+
+/* idle: sitting still, then a brief shift in the seat - a real pose change,
+   staggered per desk from React so nobody syncs up */
+@keyframes idlepose {
+  0%,  85.9% { background-position-y: 0; }
+  86%, 93.9% { background-position-y: -63px; }
+  94%, 100%  { background-position-y: 0; }
+}
+
+/* working: the two keyboard poses alternating */
+.working .chr { animation: typing .34s infinite; }
+@keyframes typing {
+  0%,  49.9% { background-position-y: 0; }
+  50%, 100%  { background-position-y: -315px; }
+}
+
+/* blocked: gesturing at the screen */
+.stuck .chr { animation: stuckpose .5s infinite; }
+@keyframes stuckpose {
+  0%,  49.9% { background-position-y: -126px; }
+  50%, 100%  { background-position-y: -63px; }
+}
+
+/* shipped: arms up, arms down - pumping, not bouncing */
+.party .chr { animation: cheer .34s infinite; }
+@keyframes cheer {
+  0%,  49.9% { background-position-y: -189px; }
+  50%, 100%  { background-position-y: -63px; }
+}
+
+/* the napper: slumped, and stays slumped */
+.idle-desk .chr { animation: napping 4s infinite; }
+@keyframes napping {
+  0%, 100% { background-position-y: -252px; }
+}
+
+/* Text sitting ON the environment: white with a hard 1px black outline in all
+   eight directions. Zero blur radius keeps it pixel-crisp, and it stays legible
+   over the floor, the wall and a desk alike - a single-direction shadow only
+   works against one of those. */
+.outlined {
+  color: #fff;
+  text-shadow:
+     1px 0 0 #000, -1px 0 0 #000,  0 1px 0 #000,  0 -1px 0 #000,
+     1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+}
+.plate {
+  position: absolute; left: -6px; top: 78px; width: 96px;
+  text-align: center; pointer-events: none;
+}
+.plate.on { color: var(--gold); }
+
+.bubble {
+  position: absolute; left: 44px; top: -20px; transform: translateX(-50%);
+  min-width: 60px; max-width: 132px; height: 20px; line-height: 16px;
+  background: #fff; border: 2px solid var(--black);
+  padding: 0 4px; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 3;
+}
+.bubble::after {
+  content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -3px;
+  border: 3px solid transparent; border-top-color: var(--black);
+}
+
+.zzz { position: absolute; left: 40px; top: 4px; animation: drift 3.4s ease-out infinite; pointer-events: none; }
+@keyframes drift {
+  0%   { opacity: 0; transform: translate(0, 4px) scale(.7); }
+  25%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(7px, -16px) scale(1.1); }
+}
+
+/* shipped: confetti */
+.confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 4; }
+.confetti i {
+  position: absolute; top: -8px; width: 4px; height: 4px;
+  border: 1px solid rgba(36,31,51,.6);
+  animation: fall 2.4s linear infinite;
+}
+@keyframes fall {
+  0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(280px) rotate(540deg); opacity: 0; }
+}
+
+/* ---- point bubbles (the Kairosoft signature) ---- */
+.pt {
+  position: absolute; left: 50%; top: 24px; margin-left: -10px;
+  width: 20px; height: 16px;
+  background: url("/sprites/props/points.png") 0 0 / 80px 16px;
+  color: #fff; text-align: center; line-height: 15px;
+  animation: rise 1.5s ease-out forwards; pointer-events: none;
+}
+.pt.graphics { background-position: -20px 0; }
+.pt.sound { background-position: -40px 0; }
+.pt.fun { background-position: 0 0; }
+.pt.tech { background-position: -60px 0; }
+@keyframes rise {
+  0% { transform: translateY(6px) scale(.5); opacity: 0; }
+  20% { transform: translateY(0) scale(1); opacity: 1; }
+  100% { transform: translateY(-32px); opacity: 0; }
+}
+
+/* ---- right menu column ---- */
+.menu {
+  position: absolute; right: 0; top: 24px; bottom: 128px; width: 128px;
+  background: var(--navy); padding: 5px; display: flex; flex-direction: column; gap: 4px;
+}
+.mbtn {
+  background: var(--cream); border: 2px solid var(--black);
+  box-shadow: inset -2px -2px 0 var(--cream-d), inset 2px 2px 0 #fff;
+  height: 20px; padding: 0 4px; display: flex; gap: 5px; align-items: center;
+}
+.mbtn:hover { background: #fff; }
+.mbtn:active { box-shadow: inset 2px 2px 0 var(--cream-d); }
+.mbtn[disabled] { filter: grayscale(1) brightness(.92); cursor: default; }
+.mbtn .ic { width: 8px; height: 8px; border: 2px solid var(--black); flex: none; }
+.mbtn.go { background: var(--gold); }
+.mbtn.stop { background: var(--red); color: #fff; }
+.mbtn.stop:hover { background: #ef6a5b; }
+.mbtn.go:hover { background: #ffdc6a; }
+
+.gauge { background: var(--navy-d); border: 2px solid var(--black); padding: 4px; margin-top: auto; color: #fff; }
+.gauge .row { display: flex; justify-content: space-between; }
+.gtitle {
+  color: var(--gold); margin-bottom: 4px; line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.bar { height: 6px; background: #14182c; border: 1px solid #000; margin: 2px 0 4px; }
+.bar > i { display: block; height: 100%; }
+
+/* ---- dialogue box ---- */
+/* inset frame so an idle box reads as a deliberate panel, not empty space */
+/* The activity log. It was 72px holding exactly two lines, each clamped, the
+   newest truncated mid-sentence - and it is the only place the studio tells you
+   what it is doing. Now it is a real log: taller, scrollable, nothing clipped. */
+.dialog {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 128px;
+  background: var(--cream); border-top: 2px solid var(--black);
+  box-shadow: inset 0 0 0 3px var(--cream), inset 0 0 0 5px #b9a475;
+  display: flex; gap: 8px; padding: 10px; overflow: hidden;
+}
+.portrait { width: 40px; height: 40px; background: #8fa9b8; border: 2px solid var(--black); flex: none; display: grid; place-items: center; }
+.lines { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 5px; scrollbar-width: thin; }
+/* wrap instead of truncating mid-sentence. Only the newest line gets two rows;
+   the box holds three rows total, so older lines are clamped to one. */
+/* one entry can now run several lines, so each gets a rule down its left edge
+   coloured by what kind of event it was - otherwise a long message and three
+   short ones look like one undifferentiated wall */
+.line {
+  line-height: 14px; overflow-wrap: anywhere;
+  padding-left: 6px; border-left: 2px solid #cbbb92;
+}
+.line.error { border-left-color: var(--red); }
+.line.warn { border-left-color: #d08a20; }
+.line.asset, .line.shipped, .line.review_ok { border-left-color: var(--green); }
+.line.review_reject { border-left-color: var(--red); }
+.line.task_start, .line.plan { border-left-color: var(--navy); }
+/* the newest line sits directly above the caret. :last-of-type would match on
+   element type and the caret div would steal it. */
+
+.line .nm { color: var(--navy); }
+.line.error .tx { color: var(--red); }
+.line.warn .tx { color: #a9691b; }
+.line.asset .tx, .line.shipped .tx { color: #24802f; }
+.caret { color: var(--navy); line-height: 12px; flex: none; animation: blink .7s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ---- panels ---- */
+.veil { position: absolute; inset: 0; background: rgba(8,8,16,.55); display: grid; place-items: center; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+/* border-image WITHOUT `fill`: the sprite supplies the frame, the flat cream
+   supplies the interior. With `fill` the JPEG's speckled centre gets stretched
+   across the whole panel and reads as dirt. */
+.panel {
+  width: min(340px, 84vw); max-height: min(300px, 74vh); background: var(--cream);
+  border: 8px solid transparent; border-image: url("/sprites/panel.png") 8 repeat;
+  display: flex; flex-direction: column;
+}
+.panel.wide { width: min(470px, 92vw); max-height: min(320px, 82vh); }
+.panel .head { background: var(--navy); color: #fff; padding: 4px; margin: -2px -2px 4px; }
+.panel .body { padding: 2px 2px 4px; overflow: auto; line-height: 1.6; }
+.panel .foot { padding-top: 6px; display: flex; gap: 6px; justify-content: flex-end; }
+
+.opt { display: block; width: 100%; text-align: left; padding: 3px 2px; line-height: 1.2; }
+.opt:hover { background: #fff; }
+.opt.sel { background: var(--gold); }
+.opt::before { content: "  "; white-space: pre; }
+.opt.sel::before { content: "\25B6 "; }
+.optgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; }
+
+.btn {
+  background: var(--gold); border: 2px solid var(--black); padding: 4px 8px;
+  box-shadow: inset -2px -2px 0 #c99a2c, inset 2px 2px 0 #ffe89a;
+}
+.btn:active { box-shadow: inset 2px 2px 0 #c99a2c; }
+.btn.grey { background: var(--cream-d); box-shadow: inset -2px -2px 0 #bfae86, inset 2px 2px 0 #fff; }
+.btn[disabled] { filter: grayscale(1); cursor: default; }
+
+.inp { width: 100%; background: #fff; border: 2px solid var(--black); padding: 4px; outline: none; line-height: 1.5; }
+.inp:focus { border-color: var(--blue); }
+.lbl { display: block; color: #6b6350; margin: 6px 0 2px; }
+.warnbox { background: #ffe0e0; border: 2px solid var(--red); padding: 4px; margin-top: 6px; line-height: 1.5; }
+.note { color: #6b6350; line-height: 1.6; }
+
+.row { display: flex; gap: 5px; align-items: center; }
+.row.opt { width: 100%; text-align: left; padding: 2px; }
+.row.opt::before { content: none; }
+.tag { border: 2px solid var(--black); padding: 0 3px; background: var(--cream-d); }
+.tag.running { background: var(--gold); }
+.tag.shipped { background: var(--green); color: #fff; }
+.tag.failed { background: var(--red); color: #fff; }
+.tag.draft { background: #c3b592; }
+
+/* ---- release day ---- */
+.critics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.critic { text-align: center; border: 2px solid var(--black); background: #fff; padding: 4px 0; }
+.critic .sc { font-size: 16px; color: var(--navy); margin-top: 2px; }
+.total { text-align: center; margin: 8px 0; color: var(--navy); }
+.total .big { font-size: 24px; color: var(--red); }
+.verdict { text-align: center; background: var(--navy); color: #fff; padding: 5px; border: 2px solid var(--black); }
+
+/* ---- title screen ---- */
+.title {
+  position: absolute; inset: 0;
+  background:
+    /* banded dither instead of one flat gradient - reads as night sky */
+    linear-gradient(180deg, #141d40 0 22%, #1d2a55 22% 42%, #2d3468 42% 56%,
+                            #4a3c78 56% 64%, #6b4a76 64% 70%, #2a2140 70%);
+  display: flex; flex-direction: column; align-items: center; padding-top: 34px;
+}
+/* stars */
+.title::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 120px;
+  background-image:
+    radial-gradient(1px 1px at 40px 20px, #fff, transparent),
+    radial-gradient(1px 1px at 130px 46px, #cfd8ff, transparent),
+    radial-gradient(1px 1px at 250px 16px, #fff, transparent),
+    radial-gradient(1px 1px at 330px 54px, #cfd8ff, transparent),
+    radial-gradient(1px 1px at 430px 28px, #fff, transparent),
+    radial-gradient(1px 1px at 470px 70px, #cfd8ff, transparent);
+}
+.skyline { position: absolute; left: 0; right: 0; bottom: 46px; height: 92px; }
+/* Lit windows: opaque horizontal floor-slabs painted OVER vertical window
+   columns leaves a grid of lit rectangles. (Blending these with multiply just
+   turns every window black.) */
+.skyline i {
+  position: absolute; bottom: 0;
+  border-top: 2px solid #4a5a9e; border-left: 2px solid #2a3462;
+  background-image:
+    repeating-linear-gradient(180deg, #141a33 0 4px, transparent 4px 9px),
+    repeating-linear-gradient(90deg, #141a33 0 5px, #f5c542 5px 9px);
+}
+.skyline i:nth-child(3n) {
+  background-image:
+    repeating-linear-gradient(180deg, #141a33 0 5px, transparent 5px 10px),
+    repeating-linear-gradient(90deg, #141a33 0 6px, #ffd76b 6px 10px);
+}
+.skyline i:nth-child(4n) {
+  background-image:
+    repeating-linear-gradient(180deg, #10162b 0 4px, transparent 4px 11px),
+    repeating-linear-gradient(90deg, #10162b 0 7px, #cbb15a 7px 10px);
+}
+/* street the towers stand on */
+.street { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; background: #1a1530; border-top: 3px solid #0e0a1c; }
+.street::after {
+  content: ""; position: absolute; left: 0; top: 16px; width: 512px; height: 3px;
+  background: repeating-linear-gradient(90deg, #4a3c78 0 16px, transparent 16px 32px);
+}
+.logo { font-size: 24px; color: var(--gold); text-shadow: 2px 2px 0 var(--black), 4px 4px 0 #8a5a12; position: relative; }
+.logo-sub { color: #cfd8ff; margin-top: 10px; text-shadow: 1px 1px 0 var(--black); position: relative; }
+.face { display: inline-block; background-image: url("/sprites/faces.png"); flex: none; vertical-align: middle; }

@@ -1,0 +1,30 @@
+{
+  "name": "the-game-engine",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "art": "node scripts/art.mjs",
+    "props": "node scripts/props.mjs",
+    "sfx": "node scripts/sfx.mjs",
+    "check": "node -e \"fetch('http://localhost:3000/api/selftest').then(r=>r.json()).then(j=>{console.log(j.checks.map(c=>(c.ok?'PASS ':'FAIL ')+c.name+(c.note?' ('+c.note+')':'')).join('\\n'));process.exit(j.pass?0:1)})\"",
+    "isoart2": "node scripts/isoart2.mjs",
+    "room": "node scripts/roommock.mjs"
+  },
+  "dependencies": {
+    "next": "15.5.4",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "@fontsource/press-start-2p": "^5.3.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "puppeteer": "^25.6.0",
+    "puppeteer-core": "^25.6.0",
+    "sharp": "^0.35.3",
+    "typescript": "^5.7.0"
+  }
+}
