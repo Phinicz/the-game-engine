@@ -371,7 +371,7 @@ export default function App({ initialUser }: { initialUser: User | null }) {
                   </>
                 }
               >
-                <div>{confirmDel.title}</div>
+                <div style={{ overflowWrap: "anywhere" }}>{confirmDel.title}</div>
                 <div className="note" style={{ marginTop: 4 }}>
                   Its plan, its assets and its whole folder on disk go with it.
                   There is no undo. Export it first if you want to keep the game.
