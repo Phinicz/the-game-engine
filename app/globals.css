@@ -81,6 +81,59 @@ input, select, textarea { font: inherit; }
 }
 .dock .dfoot { padding: 8px 10px; color: #8b8b96; flex: none; line-height: 1.6; font-size: 10px; }
 
+/* ---- the studio TV -------------------------------------------------------
+   The game is furniture now, not a panel: a plasma screen on a stand standing
+   in the office, playing whatever the staff have built so far. Drawn FLAT, not
+   in isometric - it faces the camera, the way the wall decor does, because a
+   screen you are meant to read should not be a parallelogram.
+
+   Measured off the sprite: the glass sits at 4.58%/7.80% and is 90.83% x
+   82.98% of the panel, so the game lands exactly inside the bezel at any size. */
+.tv { position: absolute; z-index: 6; }
+.tv .set {
+  position: relative; width: 100%;
+  background: url("/sprites/props/tv-screen.png") 0 0 / 100% 100% no-repeat;
+}
+.tv .glass {
+  position: absolute; left: 4.58%; top: 7.8%; width: 90.83%; height: 82.98%;
+  background: #000; overflow: hidden;
+}
+.tv .glass iframe { display: block; border: 0; background: #000; transform-origin: top left; }
+/* the stand carries the screen; its own art is a separate sprite so the TV can
+   be turned portrait without the pole rotating with it */
+.tv .stand {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  background: url("/sprites/props/tv-stand.png") 0 0 / 100% 100% no-repeat;
+}
+.tv .tvbar {
+  position: absolute; left: 0; right: 0; top: -13px; display: flex; gap: 2px; align-items: flex-end;
+}
+.tv .tvbar button {
+  background: var(--cream); border: 1px solid var(--black); color: var(--black);
+  font: inherit; line-height: 1; padding: 1px 3px; cursor: pointer;
+}
+.tv .tvbar button.on { background: var(--gold); }
+.tv .tvbar .sp { flex: 1; }
+/* a screen with nothing to show says so rather than sitting black */
+.tv .off {
+  position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+  color: #4a6a58; padding: 6px; line-height: 1.6;
+}
+
+/* ---- the whiteboard easel ----
+   The plan lives on the board in the room. Same idea as the TV: flat, readable,
+   and the paper area is measured off the sprite (4%/8.9%, 92% x 52%). */
+.easel { position: absolute; z-index: 5; }
+.easel .frame {
+  position: relative; width: 100%; height: 100%;
+  background: url("/sprites/props/board-easel.png") 0 0 / 100% 100% no-repeat;
+}
+.easel .paper {
+  position: absolute; left: 4%; top: 8.9%; width: 92%; height: 52%;
+  overflow: hidden; color: #23324a; padding: 3px 4px; line-height: 1.45;
+}
+.easel .paper .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* ---- the work panel ------------------------------------------------------
    Everything you actually DO with a project used to be a modal: the board, the
    files, the assets. Each one covered the office, closed the moment you touched
@@ -231,7 +284,8 @@ input, select, textarea { font: inherit; }
 
 /* floor-standing props, in the room's margins */
 .plant   { position: absolute; left: 2px;  bottom: 2px;  width: 45px; height: 63px; background: url("/sprites/iso/plant.png") 0 0 / 100% 100%; }
-.sofa    { position: absolute; right: 4px; bottom: 2px;  width: 80px; height: 68px; background: url("/sprites/iso/sofa.png") 0 0 / 100% 100%; }
+/* the sofa comes with the senior designer asleep on it */
+.sofa    { border: 0; padding: 0; position: absolute; right: 2px; bottom: 2px;  width: 96px; height: 84px; background: url("/sprites/props/napper.png") 0 0 / 100% 100%; }
 .shelf-art { border: 0; padding: 0; position: absolute; right: 8px; top: 94px;  width: 48px; height: 74px; background: url("/sprites/iso/shelf.png") 0 0 / 100% 100%; }
 .whiteboard { border: 0; padding: 0; position: absolute; left: 10px; top: 96px; width: 58px; height: 72px; background: url("/sprites/iso/whiteboard.png") 0 0 / 100% 100%; }
 .bin     { position: absolute; left: 8px;  bottom: 72px; width: 34px; height: 43px; background: url("/sprites/iso/bin.png") 0 0 / 100% 100%; }
@@ -503,6 +557,12 @@ input, select, textarea { font: inherit; }
 .line.warn .tx { color: #a9691b; }
 .line.asset .tx, .line.shipped .tx { color: #24802f; }
 .caret { color: var(--navy); line-height: 12px; flex: none; animation: blink .7s steps(2) infinite; }
+/* the studio is working and has not spoken yet - never a frozen-looking log */
+.line.working { color: var(--navy); opacity: .85; border-left-color: var(--gold); }
+.line.working .dots i { animation: dot 1.1s steps(1) infinite; opacity: 0; }
+.line.working .dots i:nth-child(2) { animation-delay: .28s; }
+.line.working .dots i:nth-child(3) { animation-delay: .56s; }
+@keyframes dot { 0%, 74% { opacity: 0; } 75%, 100% { opacity: 1; } }
 @keyframes blink { 50% { opacity: 0; } }
 
 /* ---- panels ---- */

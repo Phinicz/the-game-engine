@@ -32,6 +32,10 @@ export default function App({ initialUser }: { initialUser: User | null }) {
   // to WHILE the studio works, not modals that take the screen away from it.
   const [dockDev, setDockDev] = useState<DeviceId>("iphone15");
   const [tab, setTab] = useState<Tab>("board");
+  // the TV is furniture: it stays in the room, and you turn it off rather than
+  // opening and closing a panel
+  const [tvRot, setTvRot] = useState(true); // most pitches are phone games
+  const [tvMin, setTvMin] = useState(false);
   // deleting a project destroys its whole folder; it gets a confirmation, and
   // the confirmation names what is about to go
   const [confirmDel, setConfirmDel] = useState<any>(null);
@@ -220,9 +224,27 @@ export default function App({ initialUser }: { initialUser: User | null }) {
               onProp={(what) => {
                 if (what === "shelf") setModal("games");
                 else if (what === "board") openTab("board");
+                else if (what === "sofa")
+                  setToast("SENIOR DESIGNER - oh he doesn't work, he just sleeps there. Not sure if he works for us, but we don't pay him.");
                 else setToast("The staff agree the producer is being unrealistic again.");
               }}
             />
+            {/* the game and the plan live in the office, flat and readable */}
+            <StudioTV
+              url={st?.playUrl}
+              live={!!st?.running}
+              device={dockDev}
+              onDevice={setDockDev}
+              rot={tvRot}
+              onRot={() => setTvRot((v) => !v)}
+              min={tvMin}
+              onMin={() => setTvMin((v) => !v)}
+              w={196}
+              h={115}
+              left={286}
+              top={40}
+            />
+            <Easel st={st} w={96} h={108} left={6} top={196} onOpen={() => openTab("board")} />
             <Menu
               running={!!st?.running || starting}
               hasProject={!!pid}
@@ -249,6 +271,13 @@ export default function App({ initialUser }: { initialUser: User | null }) {
               // the idle line is the only thing on screen before the first
               // event; telling someone to pitch a game they just pitched is
               // how a working studio reads as broken
+              busy={
+                starting
+                  ? "Producer is reading the pitch"
+                  : st?.running
+                    ? `${(ROLE_TITLE[speaker] ?? "The studio")} is working`
+                    : ""
+              }
               idle={
                 !pid
                   ? "Pick NEW GAME and pitch me something. I'll draw up the plan."
@@ -575,7 +604,7 @@ function Menu(p: {
 
 /* ------------------------------------------------------- dialogue box */
 
-function Dialogue({ speaker, events, toast, idle }: { speaker: DeskKey; events: Ev[]; toast: string; idle: string }) {
+function Dialogue({ speaker, events, toast, idle, busy }: { speaker: DeskKey; events: Ev[]; toast: string; idle: string; busy?: string }) {
   const box = useRef<HTMLDivElement>(null);
   // keep real history: the box scrolls, so there is no reason to throw away
   // everything the studio just told you
@@ -606,6 +635,8 @@ function Dialogue({ speaker, events, toast, idle }: { speaker: DeskKey; events: 
             <span className="tx">{idle}</span>
           </div>
         )}
+        {/* the studio is never silently busy: while a model is mid-call this
+            line sits under the log with a ticking ellipsis */}
         {last.map((e) => (
           <div className={`line ${e.kind}`} key={e.id}>
             <span className="nm">{e.agent.toUpperCase()}: </span>
@@ -614,6 +645,12 @@ function Dialogue({ speaker, events, toast, idle }: { speaker: DeskKey; events: 
         ))}
         {toast && <div className="line error">{toast}</div>}
         {/* not a .line - it would steal the last-of-type two-row clamp */}
+        {busy && (
+          <div className="line working">
+            <span className="nm">{busy}</span>
+            <span className="dots"><i>.</i><i>.</i><i>.</i></span>
+          </div>
+        )}
         <div className="caret">&#9660;</div>
       </div>
     </div>
@@ -624,8 +661,163 @@ function Dialogue({ speaker, events, toast, idle }: { speaker: DeskKey; events: 
 
 const KB = (n: number) => (n < 1024 ? `${n}B` : n < 1024 * 1024 ? `${Math.round(n / 1024)}K` : `${(n / 1048576).toFixed(1)}M`);
 
+/**
+ * The studio's TV: the game, playing in the room.
+ *
+ * The screen is a fixed slot in the office; the game is laid out at a real
+ * device resolution inside it and scaled down to fit, so switching device or
+ * turning the set genuinely changes the viewport the game sees - it is not a
+ * picture being stretched.
+ */
+function StudioTV({
+  url, live, device, onDevice, rot, onRot, min, onMin, w, h, left, top,
+}: {
+  url: string | undefined; live?: boolean; device: DeviceId; onDevice: (d: DeviceId) => void;
+  rot: boolean; onRot: () => void; min: boolean; onMin: () => void;
+  w: number; h: number; left: number; top: number;
+}) {
+  const [gen, setGen] = useState(0);
+  const [frozen, setFrozen] = useState(url);
+  useEffect(() => { if (url && !frozen) setFrozen(url); }, [url, frozen]);
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => setGen((n) => n + 1), 5000);
+    return () => clearInterval(t);
+  }, [live]);
+
+  const base = DEVICES.find((d) => d.id === device) ?? DEVICES[0];
+  const vw = rot ? base.h : base.w;
+  const vh = rot ? base.w : base.h;
+
+  /* The SET turns, not just the picture. A phone held upright inside a
+     landscape TV is 10% scale and unreadable; a TV stood on its end is the
+     whole reason the screen and the stand are separate sprites. So in portrait
+     the frame sprite is rotated 90 degrees and the glass is measured off the
+     rotated frame - while the game inside stays upright, exactly like a real
+     screen mounted the other way round. */
+  const frameW = rot ? h : w;   // the box the set occupies in the room
+  const frameH = rot ? w : h;
+  const insetX = rot ? 0.078 : 0.0458;
+  const insetY = rot ? 0.0458 : 0.078;
+  const glassW = frameW * (rot ? 0.8298 : 0.9083);
+  const glassH = frameH * (rot ? 0.9083 : 0.8298);
+  const scale = Math.min(glassW / vw, glassH / vh);
+
+  return (
+    <div className="tv" style={{ left, top, width: frameW }}>
+      <div className="tvbar">
+        <button className={min ? "on" : ""} onClick={onMin} title={min ? "show the game" : "hide the game"}>
+          {min ? "TV ON" : "TV OFF"}
+        </button>
+        {!min && (
+          <>
+            <button onClick={onRot} className={rot ? "on" : ""} title="stand the set on its end">
+              {rot ? "PORTRAIT" : "LANDSCAPE"}
+            </button>
+            <button onClick={() => setGen((n) => n + 1)} title="reload the game">RELOAD</button>
+          </>
+        )}
+      </div>
+      {!min && (
+        <>
+          <div style={{ position: "relative", width: frameW, height: frameH }}>
+            {/* the frame sprite, turned; the glass over it is never turned */}
+            <div
+              className="set"
+              style={{
+                position: "absolute",
+                width: w, height: h,
+                left: (frameW - w) / 2, top: (frameH - h) / 2,
+                transform: rot ? "rotate(90deg)" : "none",
+              }}
+            />
+            <div
+              className="glass"
+              style={{ left: frameW * insetX, top: frameH * insetY, width: glassW, height: glassH }}
+            >
+              {/* the picture is centred in the glass; a scaled iframe keeps its
+                  unscaled layout box, so without this it hugs the top left */}
+              {frozen ? (
+                <iframe
+                  key={`${gen}-${device}-${rot}`}
+                  src={`${frozen}?v=${gen}`}
+                  title="the game"
+                  width={vw}
+                  height={vh}
+                  style={{
+                    width: vw,
+                    height: vh,
+                    // translate is applied in the parent's pixels, NOT the element's own
+                    // scaled units - dividing by the scale threw the picture off the glass
+                    transform: `translate(${(glassW - vw * scale) / 2}px, ${(glassH - vh * scale) / 2}px) scale(${scale})`,
+                    transformOrigin: "top left",
+                  }}
+                  sandbox="allow-scripts allow-pointer-lock allow-orientation-lock allow-modals"
+                />
+              ) : (
+                <div className="off">NO GAME YET<br />the coder writes index.html last</div>
+              )}
+            </div>
+          </div>
+          <div
+            className="stand"
+            style={{ top: frameH - 1, width: Math.round(w * 0.29), height: Math.round(w * 0.29 * 3.03) }}
+          />
+          <select
+            value={device}
+            onChange={(e) => onDevice(e.target.value as DeviceId)}
+            style={{ position: "absolute", top: frameH + 3, left: "50%", transform: "translateX(-50%)", font: "inherit", maxWidth: frameW }}
+            title="which device the game thinks it is"
+          >
+            {DEVICES.map((d) => (
+              <option key={d.id} value={d.id}>{d.label}</option>
+            ))}
+          </select>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The plan, on the whiteboard, in the room. */
+function Easel({ st, w, h, left, top, onOpen }: { st: State | null; w: number; h: number; left: number; top: number; onOpen: () => void }) {
+  const tasks = st?.tasks ?? [];
+  const done = tasks.filter((t) => t.status === "done").length;
+  const doing = tasks.find((t) => t.status === "doing");
+  return (
+    <button className="easel hot" style={{ left, top, width: w, height: h }} onClick={onOpen} title="open the board">
+      <div className="frame">
+        <div className="paper">
+          {!tasks.length && <div className="l">NO PLAN YET</div>}
+          {!!tasks.length && (
+            <>
+              <div className="l" style={{ color: "#8a2f2f" }}>{done}/{tasks.length} DONE</div>
+              {doing ? (
+                <div className="l">&gt; {doing.title}</div>
+              ) : (
+                <div className="l">&mdash; board idle &mdash;</div>
+              )}
+              {tasks.slice(0, 3).map((t) => (
+                <div className="l" key={t.id} style={{ opacity: t.status === "done" ? 0.45 : 1 }}>
+                  {t.status === "done" ? "x" : t.status === "blocked" ? "!" : "-"} {t.title}
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      </div>
+    </button>
+  );
+}
+
 /** folders that never belong in a game project */
 const SKIP = new Set(["node_modules", ".git", ".next", "dist", "build", "out", ".cache", "vendor", "__pycache__", ".venv"]);
+
+/** who is on screen, in words, for the live "…is working" line */
+const ROLE_TITLE: Record<string, string> = {
+  producer: "Producer", design: "Designer", art: "Pixel Artist",
+  model3d: "3D Modeler", audio: "Sound Engineer", code: "Programmer",
+};
 
 type Tab = "game" | "board" | "files" | "assets";
 const TABS: { id: Tab; label: string }[] = [

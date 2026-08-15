@@ -66,7 +66,7 @@ export function Office({
   /** click a worker to open their staff card */
   onDesk?: (k: DeskKey) => void;
   /** the furniture is navigation too: shelf -> catalogue, board -> the plan */
-  onProp?: (what: "shelf" | "board" | "cooler") => void;
+  onProp?: (what: "shelf" | "board" | "cooler" | "sofa") => void;
 }) {
   return (
     <div className={`room ${party ? "party" : ""}`}>
@@ -95,7 +95,7 @@ export function Office({
       <button className="whiteboard hot" onClick={() => onProp?.("board")} title="The plan" />
       <button className="shelf-art hot" onClick={() => onProp?.("shelf")} title="Back catalogue" />
       <div className="plant" />
-      <div className="sofa" />
+      <button className="sofa hot" onClick={() => onProp?.("sofa")} title="SENIOR DESIGNER" />
       <div className="bin" />
       {/* intern removed - see globals.css
 
