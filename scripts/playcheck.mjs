@@ -12,14 +12,17 @@
  * project ships.
  */
 import puppeteer from "puppeteer";
-import { existsSync } from "node:fs";
 
-// This box runs PCBlocker: bundled Chromium never starts, only Edge is allowed.
-// Drive the installed Edge, same as scripts/shots.mjs needs to.
-const EDGE = [
-  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
-].find(existsSync);
+/**
+ * Connects to a browser you already have open rather than launching one:
+ * machines with an endpoint-security policy (this one runs PCBlocker) refuse
+ * to start bundled Chromium or a headless Edge at all, and a normal window
+ * with a debugging port is the only thing that will actually paint a frame.
+ *
+ *   "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" ^
+ *     --remote-debugging-port=9222 --user-data-dir=%TEMP%\edgeprof
+ */
+const PORT = process.env.DEBUG_PORT || "9222";
 
 const url = process.argv[2];
 if (!url) {
@@ -27,15 +30,12 @@ if (!url) {
   process.exit(2);
 }
 
-const browser = await puppeteer.launch({
-  ...(EDGE ? { executablePath: EDGE } : {}),
-  headless: true,
-  // a private profile dir stops Edge from handing the URL to a running instance
-  // and exiting 0 (which puppeteer sees as an instant crash)
-  userDataDir: process.env.TEMP + "/ge-playcheck-profile",
-  args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--no-first-run", "--autoplay-policy=no-user-gesture-required"],
+const browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${PORT}`, defaultViewport: null }).catch(() => {
+  console.error(`No browser on port ${PORT}. Start one with --remote-debugging-port=${PORT} (see the header of this file).`);
+  process.exit(2);
 });
 const page = await browser.newPage();
+await page.setViewport({ width: 900, height: 640, deviceScaleFactor: 1 });
 
 const broken = [];
 const logs = [];
@@ -53,7 +53,8 @@ const seen = await page.evaluate(() => ({
   canvas: document.querySelector("canvas") ? `${document.querySelector("canvas").width}x${document.querySelector("canvas").height}` : null,
   audio: [...document.querySelectorAll("audio")].length,
 }));
-await browser.close();
+await page.close();
+await browser.disconnect();
 
 console.log("text    :", seen.text || "(none)");
 console.log("images  :", seen.images.join(", ") || "(none)");

@@ -11,7 +11,8 @@
     "sfx": "node scripts/sfx.mjs",
     "check": "node -e \"fetch('http://localhost:3000/api/selftest').then(r=>r.json()).then(j=>{console.log(j.checks.map(c=>(c.ok?'PASS ':'FAIL ')+c.name+(c.note?' ('+c.note+')':'')).join('\\n'));process.exit(j.pass?0:1)})\"",
     "isoart2": "node scripts/isoart2.mjs",
-    "room": "node scripts/roommock.mjs"
+    "room": "node scripts/roommock.mjs",
+    "playcheck": "node scripts/playcheck.mjs"
   },
   "dependencies": {
     "next": "15.5.4",
