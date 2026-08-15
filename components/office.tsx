@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+
 /* The studio floor, top-down, six desks.
    Art lives in public/sprites/*.png. Rebuild it from the source renders with
      node scripts/art.mjs "<folder of source jpegs>" --sheet
@@ -56,6 +58,9 @@ export function Office({
   idle,
   onDesk,
   onProp,
+  cam,
+  onCam,
+  children,
 }: {
   views: Partial<Record<DeskKey, DeskView>>;
   pops: Pop[];
@@ -67,9 +72,55 @@ export function Office({
   onDesk?: (k: DeskKey) => void;
   /** the furniture is navigation too: shelf -> catalogue, board -> the plan */
   onProp?: (what: "shelf" | "board" | "cooler" | "sofa") => void;
+  /** where the camera is looking, and how close */
+  cam: { z: number; x: number; y: number };
+  onCam: (c: { z: number; x: number; y: number }) => void;
+  /** furniture that lives in the room but is owned by the app (TV, board) */
+  children?: React.ReactNode;
 }) {
+  /* Wheel to zoom about the pointer, drag to pan. Whole-number zoom only, for
+     the same reason the stage scales in whole numbers: a pixel-art room at
+     1.5x is a smear. The room is bigger than the window at 2x and 3x, which is
+     the point - the furniture finally has somewhere to stand. */
+  const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+
+  const clamp = (c: { z: number; x: number; y: number }) => {
+    const el = box.current;
+    if (!el) return c;
+    const w = el.clientWidth, h = el.clientHeight;
+    const maxX = Math.max(0, (w * c.z - w) / 2 / c.z);
+    const maxY = Math.max(0, (h * c.z - h) / 2 / c.z);
+    return { z: c.z, x: Math.max(-maxX, Math.min(maxX, c.x)), y: Math.max(-maxY, Math.min(maxY, c.y)) };
+  };
+
+  const zoomBy = (dz: number) => {
+    const z = Math.max(1, Math.min(3, cam.z + dz));
+    onCam(clamp({ ...cam, z }));
+  };
   return (
-    <div className={`room ${party ? "party" : ""}`}>
+    <div
+      className={`room ${party ? "party" : ""}`}
+      ref={box}
+      onWheel={(e) => {
+        if (!e.deltaY) return;
+        zoomBy(e.deltaY < 0 ? 1 : -1);
+      }}
+      onPointerDown={(e) => {
+        // only a drag on empty floor pans; clicks on furniture still work
+        if ((e.target as HTMLElement).closest("button")) return;
+        drag.current = { x: e.clientX, y: e.clientY, px: cam.x, py: cam.y };
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (!drag.current) return;
+        const d = drag.current;
+        onCam(clamp({ ...cam, x: d.px + (e.clientX - d.x) / cam.z, y: d.py + (e.clientY - d.y) / cam.z }));
+      }}
+      onPointerUp={() => (drag.current = null)}
+      style={{ cursor: cam.z > 1 ? "grab" : "default" }}
+    >
+      <div className="cam" style={{ transform: `scale(${cam.z}) translate(${cam.x}px, ${cam.y}px)` }}>
       {party && (
         <div className="confetti">
           {Array.from({ length: 24 }, (_, i) => (
@@ -152,6 +203,14 @@ export function Office({
             </button>
           );
         })}
+      </div>
+      {children}
+      </div>
+      {/* the camera controls sit on the room, not over the game */}
+      <div className="camctl">
+        <button onClick={() => zoomBy(1)} disabled={cam.z >= 3} title="zoom in">+</button>
+        <button onClick={() => zoomBy(-1)} disabled={cam.z <= 1} title="zoom out">-</button>
+        <button onClick={() => onCam({ z: 1, x: 0, y: 0 })} title="fit the room">{cam.z}x</button>
       </div>
     </div>
   );

@@ -35,6 +35,8 @@ export default function App({ initialUser }: { initialUser: User | null }) {
   // the TV is furniture: it stays in the room, and you turn it off rather than
   // opening and closing a panel
   const [tvRot, setTvRot] = useState(true); // most pitches are phone games
+  // the room camera: whole-number zoom, panned by dragging the floor
+  const [cam, setCam] = useState({ z: 1, x: 0, y: 0 });
   const [tvMin, setTvMin] = useState(false);
   // deleting a project destroys its whole folder; it gets a confirmation, and
   // the confirmation names what is about to go
@@ -228,23 +230,26 @@ export default function App({ initialUser }: { initialUser: User | null }) {
                   setToast("SENIOR DESIGNER - oh he doesn't work, he just sleeps there. Not sure if he works for us, but we don't pay him.");
                 else setToast("The staff agree the producer is being unrealistic again.");
               }}
-            />
-            {/* the game and the plan live in the office, flat and readable */}
-            <StudioTV
-              url={st?.playUrl}
-              live={!!st?.running}
-              device={dockDev}
-              onDevice={setDockDev}
-              rot={tvRot}
-              onRot={() => setTvRot((v) => !v)}
-              min={tvMin}
-              onMin={() => setTvMin((v) => !v)}
-              w={124}
-              h={73}
-              left={402}
-              bottom={150}
-            />
-            <Easel st={st} w={96} h={108} left={6} top={196} onOpen={() => openTab("board")} />
+              cam={cam}
+              onCam={setCam}
+            >
+              {/* furniture: inside the room, so it pans and zooms with it */}
+              <StudioTV
+                url={st?.playUrl}
+                live={!!st?.running}
+                device={dockDev}
+                onDevice={setDockDev}
+                rot={tvRot}
+                onRot={() => setTvRot((v) => !v)}
+                min={tvMin}
+                onMin={() => setTvMin((v) => !v)}
+                w={124}
+                h={73}
+                left={404}
+                bottom={26}
+              />
+              <Easel st={st} w={128} h={144} left={214} bottom={4} onOpen={() => openTab("board")} />
+            </Office>
             <Menu
               running={!!st?.running || starting}
               hasProject={!!pid}
@@ -832,26 +837,30 @@ function nextDevice(cur: DeviceId): DeviceId {
 }
 
 /** The plan, on the whiteboard, in the room. */
-function Easel({ st, w, h, left, top, onOpen }: { st: State | null; w: number; h: number; left: number; top: number; onOpen: () => void }) {
+function Easel({ st, w, h, left, bottom, onOpen }: { st: State | null; w: number; h: number; left: number; bottom: number; onOpen: () => void }) {
   const tasks = st?.tasks ?? [];
   const done = tasks.filter((t) => t.status === "done").length;
   const doing = tasks.find((t) => t.status === "doing");
   return (
-    <button className="easel hot" style={{ left, top, width: w, height: h }} onClick={onOpen} title="open the board">
+    <button className="easel hot" style={{ left, bottom, width: w, height: h }} onClick={onOpen} title="open the full board">
       <div className="frame">
         <div className="paper">
           {!tasks.length && <div className="l">NO PLAN YET</div>}
           {!!tasks.length && (
             <>
-              <div className="l" style={{ color: "#8a2f2f" }}>{done}/{tasks.length} DONE</div>
-              {doing ? (
-                <div className="l">&gt; {doing.title}</div>
-              ) : (
-                <div className="l">&mdash; board idle &mdash;</div>
-              )}
-              {tasks.slice(0, 3).map((t) => (
-                <div className="l" key={t.id} style={{ opacity: t.status === "done" ? 0.45 : 1 }}>
-                  {t.status === "done" ? "x" : t.status === "blocked" ? "!" : "-"} {t.title}
+              <div className="l hd">
+                <b>{st?.project?.title ?? "THE BOARD"}</b>
+                <span>{done}/{tasks.length}</span>
+              </div>
+              {/* the whole board, on the board - zoom in to read it */}
+              {tasks.map((t) => (
+                <div
+                  className={`l t-${t.status}`}
+                  key={t.id}
+                  title={t.review ? `PRODUCER: ${t.review}` : t.title}
+                >
+                  <i>{t.status === "done" ? "✓" : t.status === "blocked" ? "!" : t.status === "doing" ? "▸" : "·"}</i>
+                  {t.title}
                 </div>
               ))}
             </>

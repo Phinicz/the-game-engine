@@ -135,9 +135,32 @@ input, select, textarea { font: inherit; }
 }
 .easel .paper {
   position: absolute; left: 4%; top: 8.9%; width: 92%; height: 52%;
-  overflow: hidden; color: #23324a; padding: 3px 4px; line-height: 1.45;
+  overflow: hidden; color: #23324a; padding: 3px 4px; line-height: 1.5;
+  display: flex; flex-direction: column; gap: 1px;
 }
-.easel .paper .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the tasks ARE the board; zoom the room in to read them */
+.easel .paper .l {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 3px;
+}
+.easel .paper .l i { font-style: normal; flex: none; width: 5px; }
+.easel .paper .hd { justify-content: space-between; color: #8a2f2f; margin-bottom: 1px; }
+.easel .paper .t-done { color: #6a7a6a; }
+.easel .paper .t-done i { color: var(--green); }
+.easel .paper .t-blocked i { color: var(--red); }
+.easel .paper .t-doing { color: #17171f; }
+.easel .paper .t-doing i { color: #b8860b; }
+
+/* the room camera */
+.cam { position: absolute; inset: 0; transform-origin: center center; }
+.camctl {
+  position: absolute; right: 3px; bottom: 3px; z-index: 9; display: flex; gap: 2px;
+}
+.camctl button {
+  background: rgba(20,20,30,.72); color: #e6e6ee; border: 1px solid #000;
+  width: 16px; height: 14px; line-height: 1; font: inherit; cursor: pointer; padding: 0;
+}
+.camctl button:hover:not(:disabled) { background: var(--gold); color: var(--black); }
+.camctl button:disabled { opacity: .4; cursor: default; }
 
 /* ---- the work panel ------------------------------------------------------
    Everything you actually DO with a project used to be a modal: the board, the
