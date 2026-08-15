@@ -266,7 +266,7 @@ input, select, textarea { font: inherit; }
    by `npm run props`. Geometry was proven in scripts/roommock.mjs before it
    came anywhere near CSS. */
 .room {
-  position: absolute; left: 0; top: 24px; right: 128px; bottom: 128px;
+  position: absolute; left: 0; top: 24px; right: 128px; bottom: 152px;
   background:
     url("/sprites/iso/wall-band.png") 0 0 / 1px 104px repeat-x,
     url("/sprites/iso/floor-tile.png") 0 98px / 96px 48px repeat;
@@ -501,7 +501,7 @@ input, select, textarea { font: inherit; }
 
 /* ---- right menu column ---- */
 .menu {
-  position: absolute; right: 0; top: 24px; bottom: 128px; width: 128px;
+  position: absolute; right: 0; top: 24px; bottom: 152px; width: 128px;
   background: var(--navy); padding: 5px; display: flex; flex-direction: column; gap: 4px;
 }
 .mbtn {
@@ -533,12 +533,13 @@ input, select, textarea { font: inherit; }
    newest truncated mid-sentence - and it is the only place the studio tells you
    what it is doing. Now it is a real log: taller, scrollable, nothing clipped. */
 .dialog {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 128px;
+  position: absolute; left: 0; right: 0; bottom: 0; height: 152px;
+  flex-direction: column;
   background: var(--cream); border-top: 2px solid var(--black);
   box-shadow: inset 0 0 0 3px var(--cream), inset 0 0 0 5px #b9a475;
   display: flex; gap: 8px; padding: 10px; overflow: hidden;
 }
-.portrait { width: 40px; height: 40px; background: #8fa9b8; border: 2px solid var(--black); flex: none; display: grid; place-items: center; }
+.portrait { width: 40px; height: 40px; align-self: flex-start; background: #8fa9b8; border: 2px solid var(--black); flex: none; display: grid; place-items: center; }
 .lines { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 5px; scrollbar-width: thin; }
 /* wrap instead of truncating mid-sentence. Only the newest line gets two rows;
    the box holds three rows total, so older lines are clamped to one. */
@@ -561,6 +562,11 @@ input, select, textarea { font: inherit; }
 .line.error .tx { color: var(--red); }
 .line.warn .tx { color: #a9691b; }
 .line.asset .tx, .line.shipped .tx { color: #24802f; }
+/* the line where you answer the producer */
+/* the answer line: a fixed row under the log, never pushed off */
+.drow { display: flex; gap: 8px; flex: 1; min-height: 0; }
+.tell { flex: none; height: 20px; display: flex; gap: 4px; align-items: center; margin-top: 5px; }
+.tell .inp { flex: 1; min-width: 0; }
 .caret { color: var(--navy); line-height: 12px; flex: none; animation: blink .7s steps(2) infinite; }
 /* the studio is working and has not spoken yet - never a frozen-looking log */
 .line.working { color: var(--navy); opacity: .85; border-left-color: var(--gold); }

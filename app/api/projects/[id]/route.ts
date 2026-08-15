@@ -2,7 +2,9 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { playToken, requireUser } from "@/lib/auth";
-import { all, ASSET_DIR, get, logEvent, run } from "@/lib/db";
+import { all, ASSET_DIR, get, logEvent, run, uid } from "@/lib/db";
+import { amendPlan } from "@/lib/agents";
+import { listProjectFiles } from "@/lib/providers";
 import { isRunning, startRun, stopRun } from "@/lib/run";
 import { clientIp, limited, sameOrigin } from "@/lib/http";
 
@@ -94,6 +96,34 @@ export async function POST(req: Request, { params }: P) {
       run("UPDATE tasks SET status = 'todo', attempts = 0 WHERE id = ?", t.id);
       logEvent(id, "producer", "status", "Put a task back on the board.");
       return NextResponse.json({ retried: t.id, started: startRun(id, u.id) });
+    }
+
+    /** Say something to the producer; it answers and puts work on the board. */
+    if (body?.action === "tell") {
+      const msg = String(body.message ?? "").trim();
+      if (msg.length < 2) return NextResponse.json({ error: "Say something first." }, { status: 400 });
+      if (limited(`tell:${u.id}`, 20, 60_000)) return NextResponse.json({ error: "Slow down." }, { status: 429 });
+      const p = get<any>("SELECT * FROM projects WHERE id = ?", id);
+      const plan = p?.plan_json ? JSON.parse(p.plan_json) : null;
+      if (!plan) return NextResponse.json({ error: "Pitch a game first - there is no plan to change." }, { status: 400 });
+
+      logEvent(id, "you", "say", msg.slice(0, 400));
+      const tasks = all<any>("SELECT role, title, status FROM tasks WHERE project_id = ? ORDER BY seq", id);
+      const files = listProjectFiles(id).map((f) => `- ${f.path}`).join("\n");
+      const out = await amendPlan({ plan, tasks, files, message: msg, budget: u.credits });
+
+      const seq0 = (get<any>("SELECT MAX(seq) AS m FROM tasks WHERE project_id = ?", id)?.m ?? -1) + 1;
+      out.tasks.forEach((t: any, i: number) =>
+        run(
+          "INSERT INTO tasks (id, project_id, seq, role, title, brief, status) VALUES (?,?,?,?,?,?, 'todo')",
+          uid("tsk"), id, seq0 + i, t.role, t.title, t.brief,
+        ),
+      );
+      logEvent(id, "producer", out.tasks.length ? "plan" : "say",
+        `${out.reply}${out.tasks.length ? ` (+${out.tasks.length} task${out.tasks.length === 1 ? "" : "s"})` : ""}`);
+      // put the studio to work on it straight away
+      const started = out.tasks.length && !isRunning(id) ? startRun(id, u.id) : false;
+      return NextResponse.json({ reply: out.reply, added: out.tasks.length, started });
     }
 
     if (limited(`run:${u.id}`, 10, 60_000) || limited(`runip:${clientIp(req)}`, 20, 60_000))

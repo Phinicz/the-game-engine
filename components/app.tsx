@@ -278,6 +278,18 @@ export default function App({ initialUser }: { initialUser: User | null }) {
                     ? `${(ROLE_TITLE[speaker] ?? "The studio")} is working`
                     : ""
               }
+              onTell={
+                pid
+                  ? async (message) => {
+                      const r = await fetch(`/api/projects/${pid}`, {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ action: "tell", message }),
+                      }).then((x) => x.json());
+                      if (r.error) setToast(r.error);
+                    }
+                  : undefined
+              }
               idle={
                 !pid
                   ? "Pick NEW GAME and pitch me something. I'll draw up the plan."
@@ -604,7 +616,13 @@ function Menu(p: {
 
 /* ------------------------------------------------------- dialogue box */
 
-function Dialogue({ speaker, events, toast, idle, busy }: { speaker: DeskKey; events: Ev[]; toast: string; idle: string; busy?: string }) {
+function Dialogue({ speaker, events, toast, idle, busy, onTell }: {
+  speaker: DeskKey; events: Ev[]; toast: string; idle: string; busy?: string;
+  /** talk back: null when there is no project to talk about */
+  onTell?: (msg: string) => Promise<void>;
+}) {
+  const [say, setSay] = useState("");
+  const [sending, setSending] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   // keep real history: the box scrolls, so there is no reason to throw away
   // everything the studio just told you
@@ -625,6 +643,7 @@ function Dialogue({ speaker, events, toast, idle, busy }: { speaker: DeskKey; ev
   }, [events.length]);
   return (
     <div className="dialog">
+      <div className="drow">
       <div className="portrait">
         <Face k={speaker} size={32} />
       </div>
@@ -653,6 +672,32 @@ function Dialogue({ speaker, events, toast, idle, busy }: { speaker: DeskKey; ev
         )}
         <div className="caret">&#9660;</div>
       </div>
+      </div>
+      {/* You can answer. The producer reads it, replies, and puts whatever it
+          calls for on the board - the studio was a vending machine before. */}
+      {onTell && (
+        <form
+          className="tell"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const m = say.trim();
+            if (!m || sending) return;
+            setSending(true);
+            setSay("");
+            await onTell(m);
+            setSending(false);
+          }}
+        >
+          <input
+            className="inp"
+            value={say}
+            onChange={(e) => setSay(e.target.value)}
+            placeholder={sending ? "the producer is thinking..." : "tell the producer something..."}
+            disabled={sending}
+          />
+          <button className="btn" disabled={sending || !say.trim()}>SAY</button>
+        </form>
+      )}
     </div>
   );
 }

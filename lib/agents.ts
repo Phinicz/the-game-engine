@@ -255,6 +255,85 @@ async function planOpenAI(cfg: any, budget: number, user: string, signal?: Abort
   );
 }
 
+/**
+ * Tell the producer something and have it change the board.
+ *
+ * The studio was a vending machine: pitch once, watch, take what came out.
+ * There was no way to say "make the jump feel heavier" or "add a boss" without
+ * starting a new project. This takes a sentence from the player, shows the
+ * producer the plan and what the desks have already delivered, and gets back
+ * new tasks to append - the same shape of task the original plan produced, so
+ * the rest of the machinery does not change at all.
+ */
+export async function amendPlan(input: {
+  plan: Plan;
+  tasks: { role: string; title: string; status: string }[];
+  files: string;
+  message: string;
+  budget: number;
+  signal?: AbortSignal;
+}): Promise<{ tasks: Plan["tasks"]; reply: string }> {
+  const cfg = plannerConfig();
+  if (!cfg.key) return { tasks: [], reply: "No planner key is configured, so I cannot re-plan." };
+
+  const system = `You are the Producer of an AI game studio. The game is already in production and the player has just told you something.
+
+Your staff and what they can do:
+
+${toolbook("all")}
+
+You are NOT re-planning the whole game. You are deciding what NEW work, if any, the player's message calls for, and writing those tasks the same way you wrote the originals: one role each, exact deliverables and counts, the art/audio direction restated inside the brief, because the desk executing it sees nothing but its own brief.
+
+RULES
+1. Only add what the message actually asks for. If it asks for nothing buildable, return an empty task list and say so in reply.
+2. Never re-do work that already exists unless the player is asking for it to be changed - the delivered files are listed below.
+3. Prices: images 4, meshes 25, music 12, sfx 3, voice 5, files 1. The studio has ~${input.budget} credits; stay well inside it.
+4. Anything that changes how the game plays or looks on screen needs a code task, because the code is what draws it.
+5. reply is one or two sentences, spoken to the player, plain and concrete.
+
+Reply with ONLY JSON: {"reply":"...","tasks":[{"title":"...","role":"design|art|model3d|audio|code","brief":"..."}]}`;
+
+  const user = `THE GAME: ${input.plan.title} - ${input.plan.logline}
+ART DIRECTION: ${input.plan.art_direction}
+AUDIO DIRECTION: ${input.plan.audio_direction}
+
+THE BOARD SO FAR:
+${input.tasks.map((t) => `- [${t.role}] ${t.title} (${t.status})`).join("\n") || "- nothing yet"}
+
+FILES THAT EXIST:
+${input.files || "- nothing yet"}
+
+THE PLAYER SAYS:
+${input.message}`;
+
+  try {
+    const res = await jfetch(
+      `${cfg.baseUrl}/chat/completions`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${cfg.key}` },
+        body: JSON.stringify({
+          model: cfg.model,
+          max_tokens: PLAN_MAX_TOKENS,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+        }),
+      },
+      240_000,
+      { signal: input.signal },
+    );
+    const j: any = await res.json();
+    const parsed = digJson(j?.choices?.[0]?.message?.content ?? "");
+    const tasks = Array.isArray(parsed?.tasks) ? parsed.tasks.filter((t: any) => t?.title && t?.role && t?.brief) : [];
+    return { tasks, reply: String(parsed?.reply ?? "").slice(0, 400) || "Noted." };
+  } catch (e) {
+    return { tasks: [], reply: `I could not reach the planner: ${e instanceof Error ? e.message : e}` };
+  }
+}
+
 /* ------------------------------------------------------- producer review */
 
 export type Review = { verdict: "accept" | "reject"; note: string };
