@@ -89,7 +89,10 @@ input, select, textarea { font: inherit; }
 
    Measured off the sprite: the glass sits at 4.58%/7.80% and is 90.83% x
    82.98% of the panel, so the game lands exactly inside the bezel at any size. */
-.tv { position: absolute; z-index: 6; }
+/* z-index 2 puts the set IN the room: the desks and the people in front of it
+   paint over it, which is what makes it read as furniture rather than a panel
+   floating above the office. */
+.tv { position: absolute; z-index: 2; }
 .tv .set {
   position: relative; width: 100%;
   background: url("/sprites/props/tv-screen.png") 0 0 / 100% 100% no-repeat;
@@ -105,15 +108,17 @@ input, select, textarea { font: inherit; }
   position: absolute; left: 50%; transform: translateX(-50%);
   background: url("/sprites/props/tv-stand.png") 0 0 / 100% 100% no-repeat;
 }
-.tv .tvbar {
-  position: absolute; left: 0; right: 0; top: -13px; display: flex; gap: 2px; align-items: flex-end;
+.tv .set { position: absolute; }
+/* the set's controls, worn like the name plates on the desks rather than a
+   toolbar hovering over the office */
+.tv .tvplate {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 4px; white-space: nowrap; color: #fff;
 }
-.tv .tvbar button {
-  background: var(--cream); border: 1px solid var(--black); color: var(--black);
-  font: inherit; line-height: 1; padding: 1px 3px; cursor: pointer;
+.tv .tvplate button {
+  font: inherit; line-height: 1; padding: 0; cursor: pointer; color: #dfe6ef;
 }
-.tv .tvbar button.on { background: var(--gold); }
-.tv .tvbar .sp { flex: 1; }
+.tv .tvplate button:hover { color: var(--gold); }
 /* a screen with nothing to show says so rather than sitting black */
 .tv .off {
   position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
@@ -123,7 +128,7 @@ input, select, textarea { font: inherit; }
 /* ---- the whiteboard easel ----
    The plan lives on the board in the room. Same idea as the TV: flat, readable,
    and the paper area is measured off the sprite (4%/8.9%, 92% x 52%). */
-.easel { position: absolute; z-index: 5; }
+.easel { position: absolute; z-index: 2; }
 .easel .frame {
   position: relative; width: 100%; height: 100%;
   background: url("/sprites/props/board-easel.png") 0 0 / 100% 100% no-repeat;
@@ -298,7 +303,7 @@ input, select, textarea { font: inherit; }
    This desk has its keyboard on the LEFT and the staff face RIGHT, so the
    worker sits to the desk's LEFT with their hands on the keys. The desk is
    further from the camera, so it paints first and the person overlaps it. */
-.desks {
+.desks { z-index: 3;
   position: absolute; left: 50%; transform: translateX(-50%);
   top: 90px; width: min(640px, 72%); height: 165px;
 }

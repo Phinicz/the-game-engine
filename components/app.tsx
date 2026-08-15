@@ -239,10 +239,10 @@ export default function App({ initialUser }: { initialUser: User | null }) {
               onRot={() => setTvRot((v) => !v)}
               min={tvMin}
               onMin={() => setTvMin((v) => !v)}
-              w={196}
-              h={115}
-              left={286}
-              top={40}
+              w={124}
+              h={73}
+              left={402}
+              bottom={150}
             />
             <Easel st={st} w={96} h={108} left={6} top={196} onOpen={() => openTab("board")} />
             <Menu
@@ -670,11 +670,12 @@ const KB = (n: number) => (n < 1024 ? `${n}B` : n < 1024 * 1024 ? `${Math.round(
  * picture being stretched.
  */
 function StudioTV({
-  url, live, device, onDevice, rot, onRot, min, onMin, w, h, left, top,
+  url, live, device, onDevice, rot, onRot, min, onMin, w, h, left, bottom,
 }: {
   url: string | undefined; live?: boolean; device: DeviceId; onDevice: (d: DeviceId) => void;
   rot: boolean; onRot: () => void; min: boolean; onMin: () => void;
-  w: number; h: number; left: number; top: number;
+  /** panel size in landscape; the set is anchored by its BASE to the floor */
+  w: number; h: number; left: number; bottom: number;
 }) {
   const [gen, setGen] = useState(0);
   const [frozen, setFrozen] = useState(url);
@@ -686,8 +687,12 @@ function StudioTV({
   }, [live]);
 
   const base = DEVICES.find((d) => d.id === device) ?? DEVICES[0];
-  const vw = rot ? base.h : base.w;
-  const vh = rot ? base.w : base.h;
+  // DEVICES store portrait dimensions. `rot` means the set is stood on its end,
+  // so it must hand the game a PORTRAIT viewport - this was inverted, which put
+  // an 852x393 landscape picture inside a portrait frame and made the whole
+  // device picker look like it did nothing.
+  const vw = rot ? base.w : base.h;
+  const vh = rot ? base.h : base.w;
 
   /* The SET turns, not just the picture. A phone held upright inside a
      landscape TV is 10% scale and unreadable; a TV stood on its end is the
@@ -703,80 +708,82 @@ function StudioTV({
   const glassH = frameH * (rot ? 0.9083 : 0.8298);
   const scale = Math.min(glassW / vw, glassH / vh);
 
+  /* The stand's mounting bracket is the top 22.6% of its sprite (measured:
+     48px of 212). It belongs BEHIND the panel, the way a real bracket bolts to
+     the back of a screen - so the pole is drawn first, lifted by that much, and
+     the panel paints over it. */
+  const standW = Math.round(w * 0.30);
+  const standH = Math.round(standW * (212 / 70));
+  const bracket = Math.round(standH * 0.226);
+
   return (
-    <div className="tv" style={{ left, top, width: frameW }}>
-      <div className="tvbar">
-        <button className={min ? "on" : ""} onClick={onMin} title={min ? "show the game" : "hide the game"}>
-          {min ? "TV ON" : "TV OFF"}
+    <div className="tv" style={{ left, bottom, width: frameW }}>
+      {!min && (
+        <div style={{ position: "relative", width: frameW, height: frameH + standH - bracket }}>
+          {/* pole first, bracket tucked up behind the glass */}
+          <div
+            className="stand"
+            style={{ top: frameH - bracket, width: standW, height: standH, zIndex: 0 }}
+          />
+          <div
+            className="set"
+            style={{
+              position: "absolute", zIndex: 1,
+              width: w, height: h,
+              left: (frameW - w) / 2, top: (frameH - h) / 2,
+              transform: rot ? "rotate(90deg)" : "none",
+            }}
+          />
+          <div
+            className="glass"
+            style={{ zIndex: 2, left: frameW * insetX, top: frameH * insetY, width: glassW, height: glassH }}
+          >
+            {frozen ? (
+              <iframe
+                key={`${gen}-${device}-${rot}`}
+                src={`${frozen}?v=${gen}`}
+                title="the game"
+                width={vw}
+                height={vh}
+                style={{
+                  width: vw, height: vh,
+                  // translate is in the parent's pixels, not the element's own
+                  // scaled units - dividing by the scale threw it off the glass
+                  transform: `translate(${(glassW - vw * scale) / 2}px, ${(glassH - vh * scale) / 2}px) scale(${scale})`,
+                  transformOrigin: "top left",
+                }}
+                sandbox="allow-scripts allow-pointer-lock allow-orientation-lock allow-modals"
+              />
+            ) : (
+              <div className="off">NO GAME YET<br />the coder writes index.html last</div>
+            )}
+          </div>
+        </div>
+      )}
+      {/* Controls read as a label screwed to the set, not a toolbar floating
+          over the room. They sit under the base, in the room's own type. */}
+      <div className="tvplate outlined" style={{ top: -11 }}>
+        <button onClick={onMin} title={min ? "switch the set on" : "switch the set off"}>
+          {min ? "TV OFF" : "TV"}
         </button>
         {!min && (
           <>
-            <button onClick={onRot} className={rot ? "on" : ""} title="stand the set on its end">
-              {rot ? "PORTRAIT" : "LANDSCAPE"}
+            <button onClick={onRot} title="stand the set on its end">{rot ? "|" : "—"}</button>
+            <button onClick={() => onDevice(nextDevice(device))} title="which device the game thinks it is">
+              {base.label}
             </button>
-            <button onClick={() => setGen((n) => n + 1)} title="reload the game">RELOAD</button>
+            <button onClick={() => setGen((n) => n + 1)} title="reload the game">&#8635;</button>
           </>
         )}
       </div>
-      {!min && (
-        <>
-          <div style={{ position: "relative", width: frameW, height: frameH }}>
-            {/* the frame sprite, turned; the glass over it is never turned */}
-            <div
-              className="set"
-              style={{
-                position: "absolute",
-                width: w, height: h,
-                left: (frameW - w) / 2, top: (frameH - h) / 2,
-                transform: rot ? "rotate(90deg)" : "none",
-              }}
-            />
-            <div
-              className="glass"
-              style={{ left: frameW * insetX, top: frameH * insetY, width: glassW, height: glassH }}
-            >
-              {/* the picture is centred in the glass; a scaled iframe keeps its
-                  unscaled layout box, so without this it hugs the top left */}
-              {frozen ? (
-                <iframe
-                  key={`${gen}-${device}-${rot}`}
-                  src={`${frozen}?v=${gen}`}
-                  title="the game"
-                  width={vw}
-                  height={vh}
-                  style={{
-                    width: vw,
-                    height: vh,
-                    // translate is applied in the parent's pixels, NOT the element's own
-                    // scaled units - dividing by the scale threw the picture off the glass
-                    transform: `translate(${(glassW - vw * scale) / 2}px, ${(glassH - vh * scale) / 2}px) scale(${scale})`,
-                    transformOrigin: "top left",
-                  }}
-                  sandbox="allow-scripts allow-pointer-lock allow-orientation-lock allow-modals"
-                />
-              ) : (
-                <div className="off">NO GAME YET<br />the coder writes index.html last</div>
-              )}
-            </div>
-          </div>
-          <div
-            className="stand"
-            style={{ top: frameH - 1, width: Math.round(w * 0.29), height: Math.round(w * 0.29 * 3.03) }}
-          />
-          <select
-            value={device}
-            onChange={(e) => onDevice(e.target.value as DeviceId)}
-            style={{ position: "absolute", top: frameH + 3, left: "50%", transform: "translateX(-50%)", font: "inherit", maxWidth: frameW }}
-            title="which device the game thinks it is"
-          >
-            {DEVICES.map((d) => (
-              <option key={d.id} value={d.id}>{d.label}</option>
-            ))}
-          </select>
-        </>
-      )}
     </div>
   );
+}
+
+/** step through the device list without a dropdown in the middle of the room */
+function nextDevice(cur: DeviceId): DeviceId {
+  const i = DEVICES.findIndex((d) => d.id === cur);
+  return DEVICES[(i + 1) % DEVICES.length].id;
 }
 
 /** The plan, on the whiteboard, in the room. */
