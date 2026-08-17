@@ -217,6 +217,10 @@ the viewport, so the same files run on a desk and a phone. (A one-click export
 that zips the folder and drops in a `capacitor.config` is the obvious next step;
 not built yet.)
 
+## License
+
+MIT — see [LICENSE](LICENSE).
+
 ## Deliberately not built yet
 
 - **Billing.** Accounts, per-user isolation and the credit ledger are real;

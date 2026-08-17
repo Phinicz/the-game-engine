@@ -34,7 +34,14 @@ export async function GET(req: Request, { params }: P) {
       // Named all the way down to index.html on purpose: a trailing slash gets
       // 308'd away by the router, and the game's relative <img src> would then
       // resolve one directory up - without the token, so every asset 404s.
-      playUrl: `/api/play/${id}/${playToken(id)}/index.html`,
+      //
+      // Conditional on the file being REALLY THERE. Handed out unconditionally
+      // it made every caller's "is there a game?" test true, so the TV and the
+      // GAME tab both booted an iframe onto a 404 page for projects the coder
+      // had never got to - and "NO GAME YET" was unreachable dead code.
+      playUrl: listProjectFiles(id).some((f) => f.path === "index.html")
+        ? `/api/play/${id}/${playToken(id)}/index.html`
+        : undefined,
       tasks: all("SELECT * FROM tasks WHERE project_id = ? ORDER BY seq", id),
       events: all("SELECT * FROM events WHERE project_id = ? AND id > ? ORDER BY id LIMIT 300", id, since),
       assets: all(

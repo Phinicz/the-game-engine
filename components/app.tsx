@@ -232,6 +232,7 @@ export default function App({ initialUser }: { initialUser: User | null }) {
               }}
               cam={cam}
               onCam={setCam}
+              board={<Easel st={st} w={128} h={80} onOpen={() => openTab("board")} />}
             >
               {/* furniture: inside the room, so it pans and zooms with it */}
               <StudioTV
@@ -243,17 +244,22 @@ export default function App({ initialUser }: { initialUser: User | null }) {
                 onRot={() => setTvRot((v) => !v)}
                 min={tvMin}
                 onMin={() => setTvMin((v) => !v)}
-                w={124}
-                h={73}
-                left={404}
+                // 68 wide stood on its end, so the set clears the 72px margin
+                // the desk block leaves at the narrowest room the stage allows
+                w={120}
+                h={68}
+                right={2}
                 bottom={26}
               />
-              <Easel st={st} w={128} h={144} left={214} bottom={4} onOpen={() => openTab("board")} />
             </Office>
             <Menu
               running={!!st?.running || starting}
               hasProject={!!pid}
-              hasGame={!!st?.playUrl && (st?.assets ?? []).some((a) => a.name === "index.html")}
+              // playUrl is now only minted when index.html is really on disk,
+              // so it IS the test. The old asset-row check disagreed with the
+              // filesystem: a recorded "index.html" asset whose file never
+              // landed lit PLAY up on a project with no game in it.
+              hasGame={!!st?.playUrl}
               onTab={openTab}
               shippedProject={st?.project?.status === "shipped"}
               sound={sound}
@@ -480,22 +486,67 @@ function useStageScale(reserved = 0) {
       const avail = Math.max(320, innerWidth - reserved);
       // whole-number zoom keeps pixels exact; the LOGICAL resolution then
       // stretches to whatever is left over, so the stage fills the window.
-      // 1280x720 -> zoom 2, 640x360 logical. 1920x1080 -> zoom 3, same logical.
-      const z = Math.max(1, Math.floor(Math.min(avail / 512, innerHeight / 352)));
+      //
+      // The zoom is capped by STAGE_MIN_H, not by the old 352, because 352 was
+      // a lie: the topbar (24) and the dialogue box (152) leave 176 logical
+      // pixels of room, and the desk block runs to y=255. Every 16:9 window
+      // therefore rendered the front row - MODELER, SOUND and CODER - entirely
+      // below the floor, with only 8% of each desk on screen. Choosing z so the
+      // stage is always at least STAGE_MIN_H tall is what puts them back.
+      const z = Math.max(1, Math.floor(Math.min(avail / STAGE_MIN_W, innerHeight / STAGE_MIN_H)));
       const s = document.documentElement.style;
       s.setProperty("--z", String(z));
-      s.setProperty("--sw", `${Math.floor(avail / z)}px`);
-      // Never let the room stretch taller than it was drawn for. With the game
-      // docked the stage loses width, and a free-running height turned the
-      // office into a wide-open floor with the desks huddled in one corner.
-      const sw = Math.floor(avail / z);
-      s.setProperty("--sh", `${Math.min(Math.floor(innerHeight / z), Math.round(sw / 1.45))}px`);
+      const sw = Math.min(Math.floor(avail / z), STAGE_MAX_W);
+      s.setProperty("--sw", `${sw}px`);
+      // Never let the room stretch taller than it was drawn for - but never
+      // shorter than its own furniture either, so the aspect clamp gets both a
+      // floor and a ceiling. Without the floor a narrow-but-tall stage clamps
+      // to sw/1.45 and loses the front row again; without the ceiling a wide
+      // one fills the window and leaves 290px of bare floor under the desks.
+      s.setProperty(
+        "--sh",
+        `${Math.min(
+          Math.floor(innerHeight / z),
+          Math.max(STAGE_MIN_H, Math.round(sw / 1.45)),
+          STAGE_MAX_H,
+        )}px`,
+      );
     };
     fit();
     addEventListener("resize", fit);
     return () => removeEventListener("resize", fit);
   }, [reserved]);
 }
+
+/**
+ * The shortest stage the office actually fits in, in logical pixels:
+ * 24 topbar + 152 dialogue + 256 of room (the desk block ends at y=255).
+ * Anything less and furniture hangs off the bottom edge.
+ */
+const STAGE_MIN_H = 432;
+
+/** ...and the tallest worth drawing: past this the office is bare floor. */
+const STAGE_MAX_H = 480;
+
+/**
+ * The narrowest stage the office fits in: 128 of menu column plus 640 of room.
+ * Scaling by 512 instead let the stage fall to 528 logical pixels with the work
+ * panel open, leaving a 400px room - and the TV, placed against the right
+ * margin, was then standing entirely outside it.
+ *
+ * 640 is the floor rather than something roomier because it is what keeps
+ * 1280x720 and 1920x1080-with-the-panel-open at zoom 2 instead of dropping
+ * them to 1. The props were made to fit the 87px margins a 512px room leaves
+ * (see .sofa) rather than the stage being grown to fit the props.
+ */
+const STAGE_MIN_W = 640;
+
+/**
+ * ...and the widest worth drawing. The desk block is capped at 640, so past
+ * this the room is just a long empty hall with the furniture pinned to walls
+ * three hundred pixels away from anybody.
+ */
+const STAGE_MAX_W = 960;
 
 /** A speech bubble is 16 characters wide. Say the verb, not the sentence. */
 function bubbleText(e: Ev) {
@@ -568,6 +619,7 @@ function Menu(p: {
   ];
   return (
     <div className="menu">
+      <div className="mbtns">
       <button className="mbtn go" onClick={p.onNew} disabled={p.running}>
         <span className="ic" style={{ background: "var(--red)" }} /> NEW GAME
       </button>
@@ -614,6 +666,7 @@ function Menu(p: {
         <span className="ic" style={{ background: p.sound ? "var(--green)" : "#8b8b96" }} />
         SOUND {p.sound ? "ON" : "OFF"}
       </button>
+      </div>
 
       <div className="gauge">
         {p.title && <div className="gtitle">{p.title}</div>}
@@ -625,7 +678,7 @@ function Menu(p: {
           <i style={{ width: `${p.progress}%`, background: "var(--gold)" }} />
         </div>
         {bars.map(([n, v, c]) => (
-          <div key={n} style={{ marginTop: 2 }}>
+          <div key={n}>
             <div className="row" style={{ justifyContent: "space-between" }}>
               <span>{n}</span>
               <span>{v}</span>
@@ -741,12 +794,16 @@ const KB = (n: number) => (n < 1024 ? `${n}B` : n < 1024 * 1024 ? `${Math.round(
  * picture being stretched.
  */
 function StudioTV({
-  url, live, device, onDevice, rot, onRot, min, onMin, w, h, left, bottom,
+  url, live, device, onDevice, rot, onRot, min, onMin, w, h, right, bottom,
 }: {
   url: string | undefined; live?: boolean; device: DeviceId; onDevice: (d: DeviceId) => void;
   rot: boolean; onRot: () => void; min: boolean; onMin: () => void;
-  /** panel size in landscape; the set is anchored by its BASE to the floor */
-  w: number; h: number; left: number; bottom: number;
+  /** panel size in landscape; the set is anchored by its BASE to the floor.
+      Anchored from the RIGHT, not the left: the room is anywhere from 512 to
+      1150 logical pixels wide depending on the window and whether the work
+      panel is open, so the fixed `left: 404` put the set on top of the desks
+      in a wide room and outside the wall entirely in a narrow one. */
+  w: number; h: number; right: number; bottom: number;
 }) {
   const [gen, setGen] = useState(0);
   const [frozen, setFrozen] = useState(url);
@@ -788,7 +845,7 @@ function StudioTV({
   const bracket = Math.round(standH * 0.226);
 
   return (
-    <div className="tv" style={{ left, bottom, width: frameW }}>
+    <div className="tv" style={{ right, bottom, width: frameW }}>
       {!min && (
         <div style={{ position: "relative", width: frameW, height: frameH + standH - bracket }}>
           {/* pole first, bracket tucked up behind the glass */}
@@ -857,14 +914,13 @@ function nextDevice(cur: DeviceId): DeviceId {
   return DEVICES[(i + 1) % DEVICES.length].id;
 }
 
-/** The plan, on the whiteboard, in the room. */
-function Easel({ st, w, h, left, bottom, onOpen }: { st: State | null; w: number; h: number; left: number; bottom: number; onOpen: () => void }) {
+/** The plan, on the whiteboard, in the room. Sized here, placed by the wall row. */
+function Easel({ st, w, h, onOpen }: { st: State | null; w: number; h: number; onOpen: () => void }) {
   const tasks = st?.tasks ?? [];
   const done = tasks.filter((t) => t.status === "done").length;
-  const doing = tasks.find((t) => t.status === "doing");
   return (
-    <button className="easel hot" style={{ left, bottom, width: w, height: h }} onClick={onOpen} title="open the full board">
-      <div className="frame">
+    <button className="easel hot" style={{ width: w, height: h }} onClick={onOpen} title="open the full board">
+      <div className="board">
         <div className="paper">
           {!tasks.length && <div className="l">NO PLAN YET</div>}
           {!!tasks.length && (
@@ -1008,7 +1064,11 @@ function WorkPanel(p: {
           {TABS.map((t) => (
             <button key={t.id} className={`tab ${p.tab === t.id ? "on" : ""}`} onClick={() => p.onTab(t.id)}>
               {t.label}
-              {t.id === "files" && st.assets?.length ? ` ${st.assets.length}` : ""}
+              {/* badge the ASSETS tab with the asset count. It used to hang off
+                  FILES, which counts something else entirely - the folder has
+                  files the studio never registered as assets, and assets whose
+                  file never landed. */}
+              {t.id === "assets" && st.assets?.length ? ` ${st.assets.length}` : ""}
             </button>
           ))}
         </div>
@@ -1114,6 +1174,10 @@ function FilesTab({ pid }: { pid: string }) {
 
   const isImg = sel && /\.(png|jpe?g|gif|webp|svg)$/i.test(sel);
   const isSnd = sel && /\.(mp3|wav|ogg)$/i.test(sel);
+  // the preview renders under the whole tree, so on a 39-file project clicking
+  // a file appeared to do nothing - the thing you asked for was 600px below
+  const peek = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (sel) peek.current?.scrollIntoView({ block: "nearest" }); }, [sel, text]);
   return (
     <>
       <div className="wbody">
@@ -1136,7 +1200,7 @@ function FilesTab({ pid }: { pid: string }) {
               </div>
             )}
             {sel && (
-              <div style={{ marginTop: 8, borderTop: "2px solid var(--black)", paddingTop: 8 }}>
+              <div ref={peek} style={{ marginTop: 8, borderTop: "2px solid var(--black)", paddingTop: 8 }}>
                 <div style={{ marginBottom: 4 }}>{sel}</div>
                 {isImg && <img src={d.readUrl + sel} alt={sel} style={{ maxWidth: "100%", imageRendering: "pixelated", background: "#222" }} />}
                 {isSnd && <audio src={d.readUrl + sel} controls style={{ width: "100%" }} />}
@@ -1206,6 +1270,9 @@ function BoardTab({ st, pid }: { st: State; pid: string }) {
 /** Everything the studio made, with a preview. */
 function AssetsTab({ assets }: { assets: Asset[] }) {
   const [sel, setSel] = useState<Asset | null>(null);
+  // same reason as FilesTab: the preview sits below every row in the list
+  const peek = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (sel) peek.current?.scrollIntoView({ block: "nearest" }); }, [sel]);
   if (!assets.length) return <div className="wbody"><div className="note">Nothing made yet.</div></div>;
   return (
     <>
@@ -1217,7 +1284,7 @@ function AssetsTab({ assets }: { assets: Asset[] }) {
           </button>
         ))}
         {sel && (
-          <div style={{ marginTop: 8, borderTop: "2px solid var(--black)", paddingTop: 8 }}>
+          <div ref={peek} style={{ marginTop: 8, borderTop: "2px solid var(--black)", paddingTop: 8 }}>
             <div style={{ marginBottom: 4 }}>{sel.name}</div>
             {/\.(png|jpe?g|gif|webp|svg)$/i.test(sel.file ?? "") && (
               <img src={`/api/assets/${sel.id}`} alt={sel.name} style={{ maxWidth: "100%", imageRendering: "pixelated", background: "#222" }} />

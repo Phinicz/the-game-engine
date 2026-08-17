@@ -61,6 +61,7 @@ export function Office({
   cam,
   onCam,
   children,
+  board,
 }: {
   views: Partial<Record<DeskKey, DeskView>>;
   pops: Pop[];
@@ -75,8 +76,13 @@ export function Office({
   /** where the camera is looking, and how close */
   cam: { z: number; x: number; y: number };
   onCam: (c: { z: number; x: number; y: number }) => void;
-  /** furniture that lives in the room but is owned by the app (TV, board) */
+  /** furniture that lives in the room but is owned by the app (the TV) */
   children?: React.ReactNode;
+  /** the plan board. Goes IN the wall row rather than being hand-placed on the
+      floor: at 128px wide it is broader than either margin beside the desk
+      block, so every fixed position put it on top of two or three desks. The
+      flex row spreads it against the other wall decor at any room width. */
+  board?: React.ReactNode;
 }) {
   /* Wheel to zoom about the pointer, drag to pan. Whole-number zoom only, for
      the same reason the stage scales in whole numbers: a pixel-art room at
@@ -120,7 +126,7 @@ export function Office({
       onPointerUp={() => (drag.current = null)}
       style={{ cursor: cam.z > 1 ? "grab" : "default" }}
     >
-      <div className="cam" style={{ transform: `scale(${cam.z}) translate(${cam.x}px, ${cam.y}px)` }}>
+      <div className="roomcam" style={{ transform: `scale(${cam.z}) translate(${cam.x}px, ${cam.y}px)` }}>
       {party && (
         <div className="confetti">
           {Array.from({ length: 24 }, (_, i) => (
@@ -139,15 +145,20 @@ export function Office({
       {/* wall decor is a flex row so it spreads evenly however wide the room
           works out to at this resolution */}
       <div className="walldecor">
+        {/* the cabinet leads the row rather than trailing it: last put it in
+            the far-right column, where the TV stands up into the wall band */}
+        <div className="cabinet" />
         <div className="window" />
+        {board}
         <div className="poster" />
         <div className="clock" />
       </div>
-      <button className="whiteboard hot" onClick={() => onProp?.("board")} title="The plan" />
+      {/* the whiteboard prop is gone: it opened the same board as the easel,
+          which now hangs on the wall showing the actual plan, and the two of
+          them were the only pieces competing for the left margin */}
       <button className="shelf-art hot" onClick={() => onProp?.("shelf")} title="Back catalogue" />
       <div className="plant" />
       <button className="sofa hot" onClick={() => onProp?.("sofa")} title="SENIOR DESIGNER" />
-      <div className="bin" />
       {/* intern removed - see globals.css
 
       */}
@@ -155,7 +166,6 @@ export function Office({
       <div className="desks">
         {/* clutter lives inside the desk block so it stays in the corridors */}
         <button className="cooler hot" onClick={() => onProp?.("cooler")} title="Water cooler" />
-        <div className="cabinet" />
         {DESKS.map((d, i) => {
           const v = views[d.key];
           return (
@@ -182,7 +192,7 @@ export function Office({
                   Before this the only sign of life was a 16-character speech
                   bubble, so a working office and a dead one looked identical. */}
               <div
-                className={`screen ${idle ? "off" : v?.stuck ? "err" : v?.working ? "busy" : "on"}`}
+                className={`crt ${idle ? "off" : v?.stuck ? "err" : v?.working ? "busy" : "on"}`}
               />
               <div
                 className="chr"

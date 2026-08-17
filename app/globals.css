@@ -50,7 +50,10 @@ input, select, textarea { font: inherit; }
    at the target size, so glyphs render natively at 16px and sprites scale
    nearest-neighbour. The logical size is the viewport DIVIDED by the zoom, so
    the stage always fills the window instead of sitting in black bars. */
-.frame { height: 100dvh; width: 100vw; overflow: hidden; background: #0b0b12; display: flex; align-items: center; }
+/* justify-content: center because the stage is now width-capped - without it a
+   capped stage sat hard against the left edge with all the slack in one black
+   bar on the right, which reads as a broken layout rather than a letterbox. */
+.frame { height: 100dvh; width: 100vw; overflow: hidden; background: #0b0b12; display: flex; align-items: center; justify-content: center; }
 
 /* ---- the game dock -------------------------------------------------------
    Lives OUTSIDE .stage on purpose. The stage is a 512px pixel-art canvas
@@ -61,7 +64,13 @@ input, select, textarea { font: inherit; }
 .dock {
   flex: none; height: 100dvh; background: #0b0b12; border-left: 3px solid #000;
   display: flex; flex-direction: column; color: #d8d8e0;
-  font-family: "Press Start 2P", monospace; font-size: 11px;
+  /* "Press Start 2P" was never registered anywhere - the only @font-face in
+     this file calls the same file PixelFont - so the whole panel silently fell
+     back to the browser's default monospace. Which is the right call at 11px:
+     Press Start 2P is drawn on an 8px grid and blurs at anything else, and
+     this panel has to show file paths. So ask for what actually renders. */
+  font-family: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-size: 11px;
 }
 .dock .dhead {
   display: flex; align-items: center; gap: 6px; padding: 8px;
@@ -111,8 +120,14 @@ input, select, textarea { font: inherit; }
 .tv .set { position: absolute; }
 /* the set's controls, worn like the name plates on the desks rather than a
    toolbar hovering over the office */
+/* z-index 4 clears .desks (3): the set belongs behind the desks, but its
+   controls are the only way to turn the TV off, rotate it or pick a device,
+   and a front-row desk was painting over all four of them. */
+/* Right-aligned to the set, not centred on it: the four controls come to
+   ~146px and the set is 68px wide standing on its end, so centring hung a
+   third of the strip past the room's right edge where it was clipped away. */
 .tv .tvplate {
-  position: absolute; left: 50%; transform: translateX(-50%);
+  position: absolute; right: 0; z-index: 4;
   display: flex; gap: 4px; white-space: nowrap; color: #fff;
 }
 .tv .tvplate button {
@@ -122,14 +137,19 @@ input, select, textarea { font: inherit; }
 /* a screen with nothing to show says so rather than sitting black */
 .tv .off {
   position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
-  color: #4a6a58; padding: 6px; line-height: 1.6;
+  color: #5c8a70; padding: 6px; line-height: 1.6; /* 5.4:1 on the black glass; #4a6a58 was 3.5 */
 }
 
 /* ---- the whiteboard easel ----
    The plan lives on the board in the room. Same idea as the TV: flat, readable,
    and the paper area is measured off the sprite (4%/8.9%, 92% x 52%). */
-.easel { position: absolute; z-index: 2; }
-.easel .frame {
+/* relative, not absolute: it is a flex item in .walldecor now. It is taller
+   than the 46px band and simply overhangs it, which is what a board on a wall
+   does. z-index keeps it over the wall texture. */
+.easel { position: relative; z-index: 2; flex: none; }
+/* `.board`, not `.frame`: the app shell owns a global `.frame` (100dvh/100vw,
+   display:flex) and the easel was silently inheriting its display and overflow */
+.easel .board {
   position: relative; width: 100%; height: 100%;
   background: url("/sprites/props/board-easel.png") 0 0 / 100% 100% no-repeat;
 }
@@ -139,20 +159,34 @@ input, select, textarea { font: inherit; }
   display: flex; flex-direction: column; gap: 1px; scrollbar-width: none;
 }
 .easel .paper::-webkit-scrollbar { display: none; }
-/* the tasks ARE the board; zoom the room in to read them */
+/* the tasks ARE the board; zoom the room in to read them.
+   NOT display:flex - text-overflow:ellipsis does nothing to a flex container's
+   children, so every title longer than the board was hard-cut mid-word (up to
+   194px of it gone, no "..." to say so). A block with an inline marker lets the
+   ellipsis actually work. The explicit line-height stops the row being one
+   glyph shorter than its own text and shaving the descenders off. */
 .easel .paper .l {
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 10px; min-height: 10px;
 }
-.easel .paper .l i { font-style: normal; flex: none; width: 5px; }
-.easel .paper .hd { justify-content: space-between; color: #8a2f2f; margin-bottom: 1px; }
+.easel .paper .l i { font-style: normal; display: inline-block; width: 8px; }
+.easel .paper .hd {
+  display: flex; justify-content: space-between; gap: 3px;
+  color: #8a2f2f; margin-bottom: 1px;
+}
 .easel .paper .t-done { color: #6a7a6a; }
 .easel .paper .t-done i { color: var(--green); }
 .easel .paper .t-blocked i { color: var(--red); }
 .easel .paper .t-doing { color: #17171f; }
 .easel .paper .t-doing i { color: #b8860b; }
 
-/* the room camera */
-.cam { position: absolute; inset: 0; transform-origin: center center; }
+/* the room camera.
+   NOT `.cam` - that name is taken further down by the device-shell camera
+   notch, and because that rule comes later it was winning: the whole office
+   inherited `background:#05050a` (a black sheet over the floor and wall) and
+   `z-index:3` (which hoisted the room above the modal veil, so every panel
+   opened UNDERNEATH the furniture and its buttons ate the clicks). */
+.roomcam { position: absolute; inset: 0; transform-origin: center center; }
 .camctl {
   position: absolute; right: 3px; bottom: 3px; z-index: 9; display: flex; gap: 2px;
 }
@@ -289,7 +323,13 @@ input, select, textarea { font: inherit; }
    Sliced from the second asset sheet by `npm run isoart2`; wall decor is drawn
    by `npm run props`. Geometry was proven in scripts/roommock.mjs before it
    came anywhere near CSS. */
+/* isolation: isolate makes the room its own stacking context. Without it the
+   z-indexes INSIDE the room (.roomcam 3, .desks 3, .tv 2, .easel 2) competed
+   with .veil at the stage level and won, so a modal painted underneath the
+   office and the furniture swallowed its clicks. Keeps the room's internal
+   depth order intact while containing it. */
 .room {
+  isolation: isolate;
   position: absolute; left: 0; top: 24px; right: 128px; bottom: 152px;
   background:
     url("/sprites/iso/wall-band.png") 0 0 / 1px 104px repeat-x,
@@ -302,24 +342,45 @@ input, select, textarea { font: inherit; }
    back wall is a horizontal band, a plane parallel to the screen, so anything
    on it faces the camera square-on. The sheet's slanted versions looked pasted
    on at the wrong angle whichever way they were flipped. */
+/* The side padding clears the two floor columns, which are taller than the
+   band and stand up into it: 52 on the left for the plant, 76 on the right for
+   the TV. With a flat 24 the clock ended up inside the TV at narrow rooms. */
 .walldecor {
   position: absolute; left: 0; right: 0; top: 24px; height: 46px;
-  display: flex; align-items: center; justify-content: space-evenly; padding: 0 24px;
+  display: flex; align-items: center; justify-content: space-evenly;
+  padding: 0 76px 0 52px;
 }
 .walldecor > * { position: relative; flex: none; }
 .window { width: 56px; height: 42px; background: url("/sprites/props/window.png") 0 0 / 100% 100%; }
 .poster { width: 36px; height: 44px; background: url("/sprites/props/poster.png") 0 0 / 100% 100%; }
 .clock  { width: 26px; height: 26px; background: url("/sprites/props/clock.png") 0 0 / 100% 100%; }
 
-/* floor-standing props, in the room's margins */
-.plant   { position: absolute; left: 2px;  bottom: 2px;  width: 45px; height: 63px; background: url("/sprites/iso/plant.png") 0 0 / 100% 100%; }
-/* the sofa comes with the senior designer asleep on it */
-.sofa    { border: 0; padding: 0; position: absolute; right: 2px; bottom: 2px;  width: 96px; height: 84px; background: url("/sprites/props/napper.png") 0 0 / 100% 100%; }
-.shelf-art { border: 0; padding: 0; position: absolute; right: 8px; top: 94px;  width: 48px; height: 74px; background: url("/sprites/iso/shelf.png") 0 0 / 100% 100%; }
-.whiteboard { border: 0; padding: 0; position: absolute; left: 10px; top: 96px; width: 58px; height: 72px; background: url("/sprites/iso/whiteboard.png") 0 0 / 100% 100%; }
-.bin     { position: absolute; left: 8px;  bottom: 72px; width: 34px; height: 43px; background: url("/sprites/iso/bin.png") 0 0 / 100% 100%; }
-.cooler  { border: 0; padding: 0; position: absolute; left: calc(25% - 15px); top: -6px; width: 30px; height: 70px; background: url("/sprites/iso/cooler.png") 0 0 / 100% 100%; }
-.cabinet { position: absolute; left: calc(62% - 21px); top: -8px; width: 43px; height: 64px; background: url("/sprites/iso/cabinet.png") 0 0 / 100% 100%; }
+/* Floor-standing props, one slot each in the room's two margins.
+   They used to be stacked on top of one another: the sofa completely covered
+   the shelf (a click target - it opens the back catalogue - at 0% reachable),
+   the plant covered the whiteboard, and the bin sat in the whiteboard too.
+   LEFT column, top to bottom: plant, shelf, sofa. RIGHT column: the TV.
+   Everything here is 84px wide or less, because the narrowest room the stage
+   can produce is 512 and that leaves 87px either side of the desk block. */
+.plant   { position: absolute; left: 2px;  top: 20px;    width: 45px; height: 63px; background: url("/sprites/iso/plant.png") 0 0 / 100% 100%; }
+.shelf-art { border: 0; padding: 0; position: absolute; left: 8px; top: 94px;  width: 48px; height: 74px; background: url("/sprites/iso/shelf.png") 0 0 / 100% 100%; }
+/* the sofa comes with the senior designer asleep on it. 84x74, down from
+   96x84: at 96 it was wider than the margin and had to overlap either a desk
+   or the shelf, whichever it was placed nearest. */
+.sofa    { border: 0; padding: 0; position: absolute; left: 2px; bottom: 4px;  width: 84px; height: 74px; background: url("/sprites/props/napper.png") 0 0 / 100% 100%; }
+/* the bin joins the printer, coffee, boxes, chair and rug on the unplaced
+   list: five props already share two 87px columns and it was the one with no
+   job - no click, no state, nothing to read. */
+/* centred in the corridor between desk column 1 and column 2, not straddling
+   the producer's desk: at `25% - 15px` it covered the right 9px of that
+   station, which is a button, at every room width. */
+.cooler  { border: 0; padding: 0; position: absolute; left: calc(25% + 6px); top: 2px; width: 30px; height: 70px; background: url("/sprites/iso/cooler.png") 0 0 / 100% 100%; }
+/* On the wall row, not in a desk corridor. The corridor between desk columns
+   2 and 3 is `0.5W - 169` wide, which is 13px in the narrowest room the stage
+   makes - the cabinet is 43 and simply straddled a desk instead. A filing
+   cabinet against the back wall is where one goes anyway, and the flex row
+   spaces it against the window, the board, the poster and the clock. */
+.cabinet { width: 43px; height: 64px; background: url("/sprites/iso/cabinet.png") 0 0 / 100% 100%; }
 /* printer/coffee/boxes/chair/rug are sliced and available but unplaced -
    the floor has no room left that does not collide with a desk. */
 
@@ -327,9 +388,16 @@ input, select, textarea { font: inherit; }
    This desk has its keyboard on the LEFT and the staff face RIGHT, so the
    worker sits to the desk's LEFT with their hands on the keys. The desk is
    further from the camera, so it paints first and the person overlaps it. */
+/* 66%, not 72%: the leftover either side is the only floor the props have, and
+   at 72% it came to 72px - less than the sofa is wide. 66% keeps every margin
+   at 109px or more, which is what lets each prop have a slot of its own. */
+/* clamp, and 338 is not arbitrary: column 2 sits at `50% - 43` and column 3 at
+   `100% - 126`, so below 338 the two overlap and DESIGNER is drawn on top of
+   SOUND. 338 is also exactly 66% of the 512px room the stage floors at, so the
+   lower bound only ever bites on windows smaller than the layout targets. */
 .desks { z-index: 3;
   position: absolute; left: 50%; transform: translateX(-50%);
-  top: 90px; width: min(640px, 72%); height: 165px;
+  top: 90px; width: clamp(338px, 66%, 640px); height: 165px;
 }
 .station {
   position: absolute; width: 86px; height: 77px;
@@ -360,30 +428,34 @@ input, select, textarea { font: inherit; }
    This is the office's only honest progress indicator: if a desk's screen is
    lit and scrolling, a model is mid-call at that desk right now. Steps() on
    every animation so it flickers in whole pixels and stays pixel-art rather
-   than fading like a CSS gradient. */
-.screen {
+   than fading like a CSS gradient.
+
+   Called `.crt`, not `.screen`: the device shells above own `.dev > .screen`,
+   and this rule's `left:41px; top:8px` was landing on the phone's glass too -
+   shoving the game 41px right and 8px down until it hung off the bezel. */
+.crt {
   position: absolute; left: 41px; top: 8px; width: 10px; height: 11px;
   background: #10131f; image-rendering: pixelated;
 }
 /* powered but nobody home: dim standby glow */
-.screen.on { background: #1b2740; box-shadow: inset 0 0 0 1px #26354f; }
+.crt.on { background: #1b2740; box-shadow: inset 0 0 0 1px #26354f; }
 /* the office is asleep - no run in flight */
-.screen.off { background: #0d0f18; }
+.crt.off { background: #0d0f18; }
 
 /* BUSY: a model is generating at this desk. Bright green, with a scanline
    marching down the glass so it reads as activity at a glance, plus a code-ish
    flicker on the glow itself. */
-.screen.busy {
+.crt.busy {
   background: #103a1c;
   animation: crtflicker .5s steps(2, end) infinite;
 }
-.screen.busy::before {
+.crt.busy::before {
   content: ""; position: absolute; left: 1px; right: 1px; height: 2px;
   background: #4be08a;
   animation: scanline .7s steps(5, end) infinite;
 }
 /* the little "text" being typed on screen */
-.screen.busy::after {
+.crt.busy::after {
   content: ""; position: absolute; left: 2px; right: 2px; top: 7px; height: 1px;
   background: #2f9c5c;
   animation: typeline .34s steps(3, end) infinite;
@@ -402,7 +474,7 @@ input, select, textarea { font: inherit; }
 }
 
 /* ERROR: this desk is blocked. Amber, pulsing, no scan - stalled, not working. */
-.screen.err {
+.crt.err {
   background: #3a2410;
   animation: errblink .44s steps(2, end) infinite;
 }
@@ -524,10 +596,18 @@ input, select, textarea { font: inherit; }
 }
 
 /* ---- right menu column ---- */
+/* Two boxes, not one scrolling list: the BUTTONS scroll, the gauge is pinned.
+   As one column the gauge was the last flex item with margin-top:auto, which
+   put it 221px down a 184px column - the project title, BUILD % and all four
+   stat bars were never on screen at any window size. */
 .menu {
   position: absolute; right: 0; top: 24px; bottom: 152px; width: 128px;
-  background: var(--navy); padding: 5px; display: flex; flex-direction: column; gap: 4px;
-  overflow-y: auto; scrollbar-width: thin;
+  background: var(--navy); padding: 5px; display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.mbtns {
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin;
+  display: flex; flex-direction: column; gap: 4px;
 }
 .mbtn { flex: none; }
 .mbtn {
@@ -544,15 +624,20 @@ input, select, textarea { font: inherit; }
 .mbtn.stop:hover { background: #ef6a5b; }
 .mbtn.go:hover { background: #ffdc6a; }
 
-/* the gauge yields before the buttons do, and never spills past the column */
-/* the column scrolls rather than guillotining the gauge */
-.gauge { background: var(--navy-d); border: 2px solid var(--black); padding: 4px; margin-top: auto; color: #fff; flex: none; }
+/* The column scrolls, and with nine buttons in it the gauge - the project
+   title, BUILD % and the four stat bars - sat 221px down a 184px column and
+   was never once on screen. sticky pins it to the bottom of the VISIBLE
+   column instead of the bottom of the scrolled content. */
+.gauge {
+  background: var(--navy-d); border: 2px solid var(--black); padding: 4px;
+  margin-top: 4px; color: #fff; flex: none;
+}
 .gauge .row { display: flex; justify-content: space-between; }
 .gtitle {
   color: var(--gold); margin-bottom: 4px; line-height: 1.5;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.bar { height: 6px; background: #14182c; border: 1px solid #000; margin: 2px 0 4px; }
+.bar { height: 6px; background: #14182c; border: 1px solid #000; margin: 1px 0 2px; }
 .bar > i { display: block; height: 100%; }
 
 /* ---- dialogue box ---- */
@@ -588,7 +673,7 @@ input, select, textarea { font: inherit; }
 
 .line .nm { color: var(--navy); }
 .line.error .tx { color: var(--red); }
-.line.warn .tx { color: #a9691b; }
+.line.warn .tx { color: #9c6118; } /* 4.7:1 on the cream log; #a9691b was 4.0 */
 .line.asset .tx, .line.shipped .tx { color: #24802f; }
 /* the line where you answer the producer */
 /* the answer line: a fixed row under the log, never pushed off */
