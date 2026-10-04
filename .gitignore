@@ -5,6 +5,9 @@ data/
 *.tsbuildinfo
 next-env.d.ts
 
+# local tool metadata
+.freebuff/
+
 # generated screenshots and one-off zips
 shots/
 *.zip
